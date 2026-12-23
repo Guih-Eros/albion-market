@@ -1,7 +1,7 @@
 /**
  * Domínio de dados e contratos TypeScript do SilverMaker (Servidor Americas).
  * Mapeia as tabelas `items_catalog` e `market_prices` do Supabase e define
- * estruturas de cidades, lados de ordem e oportunidades de Market Flip.
+ * estruturas de cidades, lados de ordem, filtros e oportunidades de Market Flip.
  */
 
 /**
@@ -38,15 +38,35 @@ export type OrderSide = 'direct' | 'order';
 
 /**
  * Nível de frescor/alerta temporal de uma cotação:
- * - `fresh`: até 2 horas.
+ * - `fresh`: até 2 horas (#10B981).
  * - `warning`: acima de 2 horas e até 6 horas (#F97316).
  * - `stale`: acima de 6 horas ou sem timestamp válido (#EF4444).
  */
 export type QuoteAlertLevel = 'fresh' | 'warning' | 'stale';
 
-/**
- * Registro da tabela `public.items_catalog` no Supabase.
- */
+/** Rótulos em português para os 5 níveis de qualidade do Albion Online. */
+export const QUALITY_LABELS: Record<number, string> = {
+  1: 'Normal',
+  2: 'Bom',
+  3: 'Excepcional',
+  4: 'Excelente',
+  5: 'Obra-prima',
+};
+
+/** Rótulos em português para as categorias do catálogo de itens. */
+export const CATEGORY_LABELS: Record<string, string> = {
+  weapons: 'Armas',
+  armor: 'Armaduras',
+  accessories: 'Acessórios',
+  mounts: 'Montarias',
+  consumables: 'Consumíveis',
+  journals: 'Diários',
+  artefacts: 'Artefatos',
+  resources: 'Recursos',
+  other: 'Outros',
+};
+
+/** Registro da tabela `public.items_catalog` no Supabase. */
 export interface CatalogItem {
   item_id: string;
   base_item_id: string;
@@ -60,9 +80,7 @@ export interface CatalogItem {
   is_active: boolean;
 }
 
-/**
- * Registro da tabela `public.market_prices` no Supabase.
- */
+/** Registro da tabela `public.market_prices` no Supabase. */
 export interface MarketPrice {
   item_id: string;
   city: SellCity;
@@ -74,11 +92,21 @@ export interface MarketPrice {
   updated_at: string;
 }
 
-/**
- * Oportunidade calculada de arbitragem (Market Flip) entre uma cidade de compra
- * (`RealCity`) e um destino de venda (`SellCity`, podendo ser `Black Market`).
- * Nota v1.0: valores brutos sem desconto de taxas de mercado.
- */
+/** Estado completo dos filtros da tabela principal de Market Flip. */
+export interface FlipFilterState {
+  buyCity: RealCity;
+  buySide: OrderSide;
+  sellCity: SellCity;
+  sellSide: OrderSide;
+  search: string;
+  tier: number | 'all';
+  enchantment: number | 'all';
+  quality: number | 'all';
+  minMargin: number;
+  maxAgeHours: number | 'all';
+}
+
+/** Oportunidade calculada de arbitragem (Market Flip) na v1.0 (sem taxas). */
 export interface FlipOpportunity {
   id: string;
   item_id: string;
@@ -100,13 +128,13 @@ export interface FlipOpportunity {
   profit_margin: number;
   buy_price_date: string | null;
   sell_price_date: string | null;
+  oldest_quote_date: string | null;
   buy_alert_level: QuoteAlertLevel;
   sell_alert_level: QuoteAlertLevel;
+  oldest_alert_level: QuoteAlertLevel;
 }
 
-/**
- * Resumo operacional de contagem da tabela `items_catalog`.
- */
+/** Resumo operacional de contagem da tabela `items_catalog`. */
 export interface CatalogCountSummary {
   totalItems: number;
   activeItems: number;
@@ -116,18 +144,30 @@ export interface CatalogCountSummary {
   errorMessage: string | null;
 }
 
-/**
- * Tipagem enxuta do schema `public` para uso no cliente Supabase.
- */
-export interface PublicDatabase {
+/** Tipagem completa do schema `public` compatível com `@supabase/supabase-js` v2. */
+export type PublicDatabase = {
   public: {
     Tables: {
       items_catalog: {
-        Row: CatalogItem;
+        Row: CatalogItem & Record<string, unknown>;
+        Insert: Partial<CatalogItem> &
+          Pick<CatalogItem, 'item_id' | 'base_item_id' | 'name_pt' | 'name_en'> &
+          Record<string, unknown>;
+        Update: Partial<CatalogItem> & Record<string, unknown>;
+        Relationships: [];
       };
       market_prices: {
-        Row: MarketPrice;
+        Row: MarketPrice & Record<string, unknown>;
+        Insert: Partial<MarketPrice> &
+          Pick<MarketPrice, 'item_id' | 'city' | 'quality'> &
+          Record<string, unknown>;
+        Update: Partial<MarketPrice> & Record<string, unknown>;
+        Relationships: [];
       };
     };
+    Views: { [_ in never]: never };
+    Functions: { [_ in never]: never };
+    Enums: { [_ in never]: never };
+    CompositeTypes: { [_ in never]: never };
   };
-}
+};
