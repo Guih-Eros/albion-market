@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+:root {
+  --sm-bg: #0b0f19;
+  --sm-surface: #111827;
+  --sm-border: #1f2937;
+  --sm-hover: #1e293b;
+  --sm-text-primary: #f8fafc;
+  --sm-text-secondary: #94a3b8;
+  --sm-amber: #f59e0b;
+  --sm-profit: #10b981;
+  --sm-warning: #f97316;
+  --sm-stale: #ef4444;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--sm-bg);
+  --color-foreground: var(--sm-text-primary);
+  --color-sm-bg: var(--sm-bg);
+  --color-sm-surface: var(--sm-surface);
+  --color-sm-border: var(--sm-border);
+  --color-sm-hover: var(--sm-hover);
+  --color-sm-text: var(--sm-text-primary);
+  --color-sm-muted: var(--sm-text-secondary);
+  --color-sm-amber: var(--sm-amber);
+  --color-sm-profit: var(--sm-profit);
+  --color-sm-warning: var(--sm-warning);
+  --color-sm-stale: var(--sm-stale);
+  --font-sans: var(--font-sm-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-sm-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html {
+  background-color: var(--sm-bg);
+  color: var(--sm-text-primary);
+  min-width: 1120px;
+}
+
+body {
+  background-color: var(--sm-bg);
+  color: var(--sm-text-primary);
+  min-width: 1120px;
+  min-height: 100vh;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background-color: rgba(245, 158, 11, 0.24);
+  color: var(--sm-text-primary);
+}
+
+/* Utilidades estruturais do sistema visual SilverMaker */
+.sm-surface-card {
+  background-color: var(--sm-surface);
+  border: 1px solid var(--sm-border);
+  border-radius: 0.625rem;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.4);
+}
+
+.sm-interactive-row {
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.sm-interactive-row:hover {
+  background-color: var(--sm-hover);
+}
+
+.sm-tabular {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Barra de rolagem discreta otimizada para Desktop Dark Mode */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--sm-bg);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--sm-border);
+  border: 2px solid var(--sm-bg);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--sm-hover);
+}
