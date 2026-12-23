@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlipFilterBar } from '@/components/FlipFilterBar';
 import { FlipTable } from '@/components/FlipTable';
 import { ItemManagerModal } from '@/components/ItemManagerModal';
+import { OverlayLauncher } from '@/components/OverlayLauncher';
 import { calculateFlipOpportunities, DEFAULT_FLIP_FILTERS } from '@/lib/flipCalculator';
 import { formatMarginPercent, formatRelativeTime, formatSilver } from '@/lib/formatters';
 import { fetchActiveMarketSnapshot, type ActiveMarketSnapshot } from '@/lib/marketApi';
@@ -138,6 +139,7 @@ export default function HomePage() {
         onReset={handleResetFilters}
         onRefresh={() => loadSnapshot(filters.buyCity, filters.sellCity)}
         onOpenItemManager={() => setIsManagerOpen(true)}
+        overlaySlot={<OverlayLauncher filters={filters} opportunities={opportunities} />}
       />
 
       <FlipTable

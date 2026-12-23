@@ -32,14 +32,7 @@ export function ItemManagerModal({ isOpen, onClose }: ItemManagerModalProps) {
   const fetchPage = useCallback(async () => {
     setIsLoading(true);
     setErrorMsg(null);
-    const res = await searchCatalogPage({
-      search,
-      category,
-      tier,
-      status,
-      page,
-      pageSize: PAGE_SIZE,
-    });
+    const res = await searchCatalogPage({ search, category, tier, status, page, pageSize: PAGE_SIZE });
     setItems(res.items);
     setTotalMatched(res.totalMatched);
     setErrorMsg(res.errorMessage);
@@ -48,17 +41,13 @@ export function ItemManagerModal({ isOpen, onClose }: ItemManagerModalProps) {
 
   useEffect(() => {
     if (!isOpen) return;
-    const timer = setTimeout(() => {
-      void fetchPage();
-    }, 180);
+    const timer = setTimeout(() => { void fetchPage(); }, 180);
     return () => clearTimeout(timer);
   }, [isOpen, fetchPage]);
 
   useEffect(() => {
     if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose]);
@@ -72,53 +61,31 @@ export function ItemManagerModal({ isOpen, onClose }: ItemManagerModalProps) {
     setErrorMsg(null);
     const nextActive = !item.is_active;
     const err = await setCatalogItemsActive([item.item_id], nextActive);
-    if (err) {
-      setErrorMsg(err);
-    } else {
-      setItems((prev) =>
-        prev.map((row) => (row.item_id === item.item_id ? { ...row, is_active: nextActive } : row))
-      );
-    }
+    if (err) setErrorMsg(err);
+    else setItems((prev) => prev.map((r) => (r.item_id === item.item_id ? { ...r, is_active: nextActive } : r)));
     setIsSaving(false);
   };
 
   const handleBatchToggle = async (targetState: boolean) => {
     const targetIds = items.filter((i) => i.is_active !== targetState).map((i) => i.item_id);
     if (targetIds.length === 0) return;
-
     setIsSaving(true);
     setErrorMsg(null);
     const err = await setCatalogItemsActive(targetIds, targetState);
-    if (err) {
-      setErrorMsg(err);
-    } else {
-      setItems((prev) => prev.map((row) => ({ ...row, is_active: targetState })));
-    }
+    if (err) setErrorMsg(err);
+    else setItems((prev) => prev.map((r) => ({ ...r, is_active: targetState })));
     setIsSaving(false);
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="modal-item-manager-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B0F19]/80 p-8 backdrop-blur-sm"
-    >
+    <div role="dialog" aria-modal="true" aria-labelledby="modal-item-manager-title" className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B0F19]/80 p-8 backdrop-blur-sm">
       <div className="sm-surface-card flex h-[82vh] w-full max-w-5xl flex-col overflow-hidden">
         <header className="flex items-center justify-between border-b border-[#1F2937] px-6 py-4">
           <div>
-            <h2 id="modal-item-manager-title" className="text-base font-semibold text-[#F8FAFC]">
-              Gerenciar Itens Ativos (items_catalog)
-            </h2>
-            <p className="mt-0.5 text-xs text-[#94A3B8]">
-              Ative ou desative itens individualmente ou em lote. Alterações são salvas direto no Supabase.
-            </p>
+            <h2 id="modal-item-manager-title" className="text-base font-semibold text-[#F8FAFC]">Gerenciar Itens Ativos (items_catalog)</h2>
+            <p className="mt-0.5 text-xs text-[#94A3B8]">Ative ou desative itens individualmente ou em lote direto no Supabase.</p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md border border-[#F59E0B]/60 bg-[#0B0F19] px-4 py-2 text-xs font-semibold text-[#F59E0B] hover:bg-[#1E293B]"
-          >
+          <button type="button" onClick={onClose} className="rounded-md border border-[#F59E0B]/60 bg-[#0B0F19] px-4 py-2 text-xs font-semibold text-[#F59E0B] hover:bg-[#1E293B]">
             Concluir &amp; Recarregar
           </button>
         </header>
@@ -126,13 +93,7 @@ export function ItemManagerModal({ isOpen, onClose }: ItemManagerModalProps) {
         <div className="grid grid-cols-12 items-end gap-3 border-b border-[#1F2937] bg-[#0B0F19]/40 px-6 py-3.5">
           <div className="col-span-4">
             <label className="block text-[11px] font-medium text-[#94A3B8]">Buscar (Nome PT / EN / ID)</label>
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-              placeholder="Ex.: Bolsa, Bag, T6_MAIN_SWORD..."
-              className={INPUT_CLS}
-            />
+            <input type="text" value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Ex.: Bolsa, Bag, T6_MAIN_SWORD..." className={INPUT_CLS} />
           </div>
           <div className="col-span-3">
             <label className="block text-[11px] font-medium text-[#94A3B8]">Categoria</label>
@@ -172,13 +133,9 @@ export function ItemManagerModal({ isOpen, onClose }: ItemManagerModalProps) {
           </div>
         </div>
 
-        {errorMsg && (
-          <div className="border-b border-[#1F2937] bg-[#EF4444]/10 px-6 py-2 text-xs text-[#EF4444]">
-            {errorMsg}
-          </div>
-        )}
+        {errorMsg && <div className="border-b border-[#1F2937] bg-[#EF4444]/10 px-6 py-2 text-xs text-[#EF4444]">{errorMsg}</div>}
 
-        <div className="flex-1 overflow-y-auto divide-y divide-[#1F2937]">
+        <div className="flex-1 divide-y divide-[#1F2937] overflow-y-auto">
           {isLoading ? (
             <div className="p-8 text-center text-xs text-[#94A3B8]">Consultando items_catalog no Supabase...</div>
           ) : items.length === 0 ? (
