@@ -19,15 +19,9 @@ export interface OverlayLauncherProps {
 function clonePageStyles(targetDoc: Document) {
   targetDoc.title = 'SilverMaker Overlay — Americas';
   targetDoc.documentElement.className = document.documentElement.className;
-  targetDoc.documentElement.style.minWidth = '0';
-  targetDoc.documentElement.style.backgroundColor = '#0B0F19';
+  Object.assign(targetDoc.documentElement.style, { minWidth: '0', backgroundColor: '#0B0F19' });
   targetDoc.body.className = 'bg-[#0B0F19] font-sans text-[#F8FAFC] antialiased';
-  Object.assign(targetDoc.body.style, {
-    minWidth: '0',
-    margin: '0',
-    backgroundColor: '#0B0F19',
-    color: '#F8FAFC',
-  });
+  Object.assign(targetDoc.body.style, { minWidth: '0', margin: '0', backgroundColor: '#0B0F19', color: '#F8FAFC' });
   document.head.querySelectorAll('link[rel="stylesheet"], style').forEach((node) => {
     targetDoc.head.appendChild(node.cloneNode(true));
   });
