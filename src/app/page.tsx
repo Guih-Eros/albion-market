@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlipFilterBar } from '@/components/FlipFilterBar';
 import { FlipTable } from '@/components/FlipTable';
+import { ItemManagerModal } from '@/components/ItemManagerModal';
 import { calculateFlipOpportunities, DEFAULT_FLIP_FILTERS } from '@/lib/flipCalculator';
 import { formatMarginPercent, formatRelativeTime, formatSilver } from '@/lib/formatters';
 import { fetchActiveMarketSnapshot, type ActiveMarketSnapshot } from '@/lib/marketApi';
@@ -12,14 +13,17 @@ export default function HomePage() {
   const [filters, setFilters] = useState<FlipFilterState>(DEFAULT_FLIP_FILTERS);
   const [snapshot, setSnapshot] = useState<ActiveMarketSnapshot | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [isManagerOpen, setIsManagerOpen] = useState<boolean>(false);
 
-  const loadSnapshot = useCallback(async (buyCity = filters.buyCity, sellCity = filters.sellCity) => {
-    setIsLoading(true);
-    const result = await fetchActiveMarketSnapshot(buyCity, sellCity);
-    setSnapshot(result);
-    setIsLoading(false);
-  }, [filters.buyCity, filters.sellCity]);
+  const loadSnapshot = useCallback(
+    async (buyCity = filters.buyCity, sellCity = filters.sellCity) => {
+      setIsLoading(true);
+      const result = await fetchActiveMarketSnapshot(buyCity, sellCity);
+      setSnapshot(result);
+      setIsLoading(false);
+    },
+    [filters.buyCity, filters.sellCity]
+  );
 
   useEffect(() => {
     let active = true;
@@ -57,6 +61,11 @@ export default function HomePage() {
       setIsLoading(true);
     }
     setFilters(DEFAULT_FLIP_FILTERS);
+  };
+
+  const handleCloseManager = () => {
+    setIsManagerOpen(false);
+    void loadSnapshot(filters.buyCity, filters.sellCity);
   };
 
   return (
@@ -120,15 +129,6 @@ export default function HomePage() {
         </div>
       )}
 
-      {notice && (
-        <div role="status" className="sm-surface-card flex items-center justify-between px-5 py-2.5 text-xs text-[#F59E0B]">
-          <span>{notice}</span>
-          <button type="button" onClick={() => setNotice(null)} className="text-[#94A3B8] hover:text-[#F8FAFC]">
-            Fechar
-          </button>
-        </div>
-      )}
-
       <FlipFilterBar
         filters={filters}
         activeItemCount={activeCount}
@@ -137,16 +137,17 @@ export default function HomePage() {
         onChange={handleFilterChange}
         onReset={handleResetFilters}
         onRefresh={() => loadSnapshot(filters.buyCity, filters.sellCity)}
-        onOpenItemManager={() => setNotice('Abrindo gerenciador de itens ativos...')}
-        onOpenOverlay={() => setNotice('Abrindo janela flutuante de overlay...')}
+        onOpenItemManager={() => setIsManagerOpen(true)}
       />
 
       <FlipTable
         opportunities={opportunities}
         activeItemCount={activeCount}
         isLoading={isLoading}
-        onOpenItemManager={() => setNotice('Abrindo gerenciador de itens ativos...')}
+        onOpenItemManager={() => setIsManagerOpen(true)}
       />
+
+      <ItemManagerModal isOpen={isManagerOpen} onClose={handleCloseManager} />
     </div>
   );
 }
