@@ -1,5 +1,11 @@
 import { getRuntimeSupabaseClient } from '@/lib/supabase';
-import type { CatalogItem, MarketPrice, RealCity, SellCity } from '@/types/market';
+import type {
+  CatalogItem,
+  CatalogStatusFilter,
+  MarketPrice,
+  RealCity,
+  SellCity,
+} from '@/types/market';
 
 export interface ActiveMarketSnapshot {
   totalCatalogCount: number;
@@ -14,7 +20,7 @@ export interface CatalogPageFilters {
   search: string;
   category: string | 'all';
   tier: number | 'all';
-  status: 'all' | 'active' | 'inactive';
+  status: CatalogStatusFilter;
   page: number;
   pageSize?: number;
 }
@@ -26,8 +32,8 @@ export interface CatalogPageResult {
 }
 
 /**
- * Busca todos os itens ativos (`is_active = true`) paginando de 1000 em 1000
- * e carrega os preços de `market_prices` para as cidades de compra e venda selecionadas.
+ * Busca todos os itens ativos e visíveis (`is_active = true`, `is_hidden = false`)
+ * paginando de 1000 em 1000 e carrega `market_prices` para as cidades da rota.
  */
 export async function fetchActiveMarketSnapshot(
   buyCity: RealCity,
@@ -43,16 +49,12 @@ export async function fetchActiveMarketSnapshot(
       prices: [],
       isConfigured: false,
       fetchedAtIso,
-      errorMessage:
-        'Configure NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY para carregar dados reais.',
+      errorMessage: 'Configure NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY para carregar dados reais.',
     };
   }
 
   try {
-    const countQuery = client
-      .from('items_catalog')
-      .select('*', { count: 'exact', head: true });
-
+    const countQuery = client.from('items_catalog').select('*', { count: 'exact', head: true });
     const activeItems: CatalogItem[] = [];
     const pageSize = 1000;
     let from = 0;
@@ -62,6 +64,7 @@ export async function fetchActiveMarketSnapshot(
         .from('items_catalog')
         .select('*')
         .eq('is_active', true)
+        .eq('is_hidden', false)
         .order('tier', { ascending: true })
         .order('item_id', { ascending: true })
         .range(from, from + pageSize - 1);
@@ -78,14 +81,7 @@ export async function fetchActiveMarketSnapshot(
     const totalCatalogCount = countResult.count ?? activeItems.length;
 
     if (activeItems.length === 0) {
-      return {
-        totalCatalogCount,
-        activeItems: [],
-        prices: [],
-        isConfigured: true,
-        fetchedAtIso,
-        errorMessage: null,
-      };
+      return { totalCatalogCount, activeItems: [], prices: [], isConfigured: true, fetchedAtIso, errorMessage: null };
     }
 
     const cities = buyCity === sellCity ? [buyCity] : [buyCity, sellCity];
@@ -103,7 +99,6 @@ export async function fetchActiveMarketSnapshot(
           .in('city', cities)
           .in('item_id', itemIds)
           .limit(1000);
-
         if (error) throw new Error(error.message);
         return (data ?? []) as MarketPrice[];
       })
@@ -131,6 +126,7 @@ export async function fetchActiveMarketSnapshot(
 
 /**
  * Busca paginada em `items_catalog` para o gerenciador de itens ativos (Marco 5).
+ * Fora do status `'hidden'`, aplica obrigatoriamente `.eq('is_hidden', false)`.
  */
 export async function searchCatalogPage(filters: CatalogPageFilters): Promise<CatalogPageResult> {
   const client = getRuntimeSupabaseClient();
@@ -143,23 +139,19 @@ export async function searchCatalogPage(filters: CatalogPageFilters): Promise<Ca
   const to = from + pageSize - 1;
 
   let query = client.from('items_catalog').select('*', { count: 'exact' });
-
   const term = filters.search.trim().replace(/[,%()]/g, ' ');
   if (term) {
-    query = query.or(
-      `name_pt.ilike.%${term}%,name_en.ilike.%${term}%,item_id.ilike.%${term}%`
-    );
+    query = query.or(`name_pt.ilike.%${term}%,name_en.ilike.%${term}%,item_id.ilike.%${term}%`);
   }
-  if (filters.category !== 'all') {
-    query = query.eq('category', filters.category);
-  }
-  if (filters.tier !== 'all') {
-    query = query.eq('tier', filters.tier);
-  }
-  if (filters.status === 'active') {
-    query = query.eq('is_active', true);
-  } else if (filters.status === 'inactive') {
-    query = query.eq('is_active', false);
+  if (filters.category !== 'all') query = query.eq('category', filters.category);
+  if (filters.tier !== 'all') query = query.eq('tier', filters.tier);
+
+  if (filters.status === 'hidden') {
+    query = query.eq('is_hidden', true);
+  } else {
+    query = query.eq('is_hidden', false);
+    if (filters.status === 'active') query = query.eq('is_active', true);
+    else if (filters.status === 'inactive') query = query.eq('is_active', false);
   }
 
   const { data, count, error } = await query
@@ -169,32 +161,21 @@ export async function searchCatalogPage(filters: CatalogPageFilters): Promise<Ca
     .order('name_pt', { ascending: true })
     .range(from, to);
 
-  if (error) {
-    return { items: [], totalMatched: 0, errorMessage: error.message };
-  }
-
-  return {
-    items: (data ?? []) as CatalogItem[],
-    totalMatched: count ?? 0,
-    errorMessage: null,
-  };
+  if (error) return { items: [], totalMatched: 0, errorMessage: error.message };
+  return { items: (data ?? []) as CatalogItem[], totalMatched: count ?? 0, errorMessage: null };
 }
 
 /**
- * Atualiza `is_active` para um ou múltiplos itens em `items_catalog`.
+ * Atualiza `is_active` e/ou `is_hidden` para um ou múltiplos itens em `items_catalog`.
  */
-export async function setCatalogItemsActive(
+export async function updateCatalogItemsFlags(
   itemIds: string[],
-  isActive: boolean
+  patch: { is_active?: boolean; is_hidden?: boolean }
 ): Promise<string | null> {
   if (itemIds.length === 0) return null;
   const client = getRuntimeSupabaseClient();
   if (!client) return 'Cliente Supabase não configurado.';
 
-  const { error } = await client
-    .from('items_catalog')
-    .update({ is_active: isActive })
-    .in('item_id', itemIds);
-
+  const { error } = await client.from('items_catalog').update(patch).in('item_id', itemIds);
   return error ? error.message : null;
 }

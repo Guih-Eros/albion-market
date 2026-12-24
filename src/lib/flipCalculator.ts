@@ -87,7 +87,7 @@ export function calculateFlipOpportunities(
 
   const eligibleItems = new Map<string, CatalogItem>();
   for (const item of catalogItems) {
-    if (!item.is_active) continue;
+    if (!item.is_active || item.is_hidden) continue;
     if (filters.tier !== 'all' && item.tier !== filters.tier) continue;
     if (filters.enchantment !== 'all' && item.enchantment !== filters.enchantment) continue;
 

@@ -66,6 +66,9 @@ export const CATEGORY_LABELS: Record<string, string> = {
   other: 'Outros',
 };
 
+/** Filtro de status do gerenciador de catálogo (`items_catalog`). */
+export type CatalogStatusFilter = 'all' | 'active' | 'inactive' | 'hidden';
+
 /** Registro da tabela `public.items_catalog` no Supabase. */
 export interface CatalogItem {
   item_id: string;
@@ -78,6 +81,7 @@ export interface CatalogItem {
   enchantment: number;
   has_quality: boolean;
   is_active: boolean;
+  is_hidden: boolean;
 }
 
 /** Registro da tabela `public.market_prices` no Supabase. */

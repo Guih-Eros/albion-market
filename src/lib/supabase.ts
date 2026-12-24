@@ -96,7 +96,8 @@ export async function fetchCatalogCountSummary(): Promise<CatalogCountSummary> {
       client
         .from('items_catalog')
         .select('*', { count: 'exact', head: true })
-        .eq('is_active', true),
+        .eq('is_active', true)
+        .eq('is_hidden', false),
     ]);
 
     if (totalResult.error) {
