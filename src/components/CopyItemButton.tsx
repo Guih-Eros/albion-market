@@ -20,16 +20,12 @@ const QUALITY_BADGE_STYLES: Record<number, string> = {
   5: 'border-[#F87171]/45 bg-[#F87171]/12 text-[#F87171]',
 };
 
-/**
- * Remove qualquer sufixo duplicado `@0..4` ou `.0..4` ao final do nome do item.
- */
+/** Remove qualquer sufixo duplicado `@0..4` ou `.0..4` ao final do nome do item. */
 export function sanitizeAlbionItemName(rawName: string): string {
   return rawName.trim().replace(/(?:\s*[@.][0-4])+\s*$/, '').trim();
 }
 
-/**
- * Monta o texto exato para busca no mercado do Albion Online (ex.: `Machado de Batalha Magistral .2`).
- */
+/** Monta o texto exato para busca no mercado do Albion (ex.: `Machado de Batalha Magistral .2`). */
 export function buildAlbionMarketCopyText(rawName: string, enchantment: number = 0): string {
   const cleanName = sanitizeAlbionItemName(rawName);
   const safeEnchant =
@@ -37,9 +33,7 @@ export function buildAlbionMarketCopyText(rawName: string, enchantment: number =
   return `${cleanName} .${safeEnchant}`;
 }
 
-/**
- * Copia texto para a área de transferência respeitando a janela ativa (principal ou PiP/Popup).
- */
+/** Copia texto para a área de transferência respeitando a janela ativa (principal ou PiP/Popup). */
 async function copyTextToClipboard(value: string, ownerDoc?: Document | null): Promise<boolean> {
   const doc = ownerDoc ?? (typeof document !== 'undefined' ? document : null);
   const targetWin = doc?.defaultView ?? (typeof window !== 'undefined' ? window : null);
@@ -49,22 +43,21 @@ async function copyTextToClipboard(value: string, ownerDoc?: Document | null): P
       await targetWin.navigator.clipboard.writeText(value);
       return true;
     }
-  } catch { /* Tenta clipboard principal ou fallback DOM */ }
+  } catch { /* fallback */ }
 
   try {
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(value);
       return true;
     }
-  } catch { /* Fallback com textarea no documento ativo */ }
+  } catch { /* fallback */ }
 
   try {
     if (!doc) return false;
     const textarea = doc.createElement('textarea');
     textarea.value = value;
     textarea.setAttribute('readonly', 'true');
-    textarea.style.position = 'fixed';
-    textarea.style.opacity = '0';
+    Object.assign(textarea.style, { position: 'fixed', opacity: '0' });
     doc.body.appendChild(textarea);
     textarea.select();
     const copied = doc.execCommand('copy');
@@ -106,8 +99,8 @@ function AlbionItemIcon({ itemId, quality, tier, enchantment, name }: {
 }
 
 /**
- * Exibe visualmente o nome limpo do item (com ícone opcional e linha `T{tier}.{enchantment}` + Qualidade)
- * e copia `${cleanName} .${enchantment}` (`.0` a `.4`) em 1 clique com badge verde `"Copiado!"` por 1.5s.
+ * Exibe apenas o nome limpo do item na interface, mas copia `${cleanName} .${enchantment}`
+ * (`.0` a `.4`) ao clicar no nome ou no botão de cópia, com badge `"Copiado!"` por 1.5s.
  */
 export function CopyItemButton({
   itemName,
@@ -119,11 +112,7 @@ export function CopyItemButton({
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, []);
+  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
 
   const safeEnchant =
     Number.isInteger(enchantment) && enchantment >= 0 && enchantment <= 4 ? enchantment : 0;
@@ -134,7 +123,6 @@ export function CopyItemButton({
   const handleCopy = async (event: MouseEvent<HTMLButtonElement>) => {
     const ok = await copyTextToClipboard(copyText, event.currentTarget.ownerDocument);
     if (!ok) return;
-
     setCopied(true);
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => setCopied(false), 1500);
@@ -147,13 +135,7 @@ export function CopyItemButton({
   return (
     <div className="flex min-w-0 items-center gap-3">
       {itemId && (
-        <AlbionItemIcon
-          itemId={itemId}
-          quality={quality ?? 1}
-          tier={tier}
-          enchantment={safeEnchant}
-          name={cleanName}
-        />
+        <AlbionItemIcon itemId={itemId} quality={quality ?? 1} tier={tier} enchantment={safeEnchant} name={cleanName} />
       )}
 
       <div className="min-w-0">
@@ -181,10 +163,7 @@ export function CopyItemButton({
           </button>
 
           {copied && (
-            <span
-              role="status"
-              className="shrink-0 rounded border border-[#10B981]/40 bg-[#10B981]/15 px-2 py-0.5 text-[11px] font-semibold text-[#10B981]"
-            >
+            <span role="status" className="shrink-0 rounded border border-[#10B981]/40 bg-[#10B981]/15 px-2 py-0.5 text-[11px] font-semibold text-[#10B981]">
               Copiado!
             </span>
           )}
