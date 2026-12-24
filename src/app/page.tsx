@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlipFilterBar } from '@/components/FlipFilterBar';
 import { FlipTable } from '@/components/FlipTable';
+import { Header } from '@/components/Header';
 import { ItemManagerModal } from '@/components/ItemManagerModal';
 import { OverlayLauncher } from '@/components/OverlayLauncher';
 import { calculateFlipOpportunities, DEFAULT_FLIP_FILTERS } from '@/lib/flipCalculator';
@@ -71,6 +72,12 @@ export default function HomePage() {
 
   return (
     <div className="space-y-6">
+      <Header
+        activeItemCount={activeCount}
+        onOpenItemManager={() => setIsManagerOpen(true)}
+        overlaySlot={<OverlayLauncher filters={filters} opportunities={opportunities} />}
+      />
+
       <section aria-label="Resumo operacional SilverMaker" className="grid grid-cols-4 gap-4">
         <article className="sm-surface-card px-5 py-4">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
@@ -132,14 +139,10 @@ export default function HomePage() {
 
       <FlipFilterBar
         filters={filters}
-        activeItemCount={activeCount}
-        opportunityCount={opportunities.length}
         isLoading={isLoading}
         onChange={handleFilterChange}
         onReset={handleResetFilters}
         onRefresh={() => loadSnapshot(filters.buyCity, filters.sellCity)}
-        onOpenItemManager={() => setIsManagerOpen(true)}
-        overlaySlot={<OverlayLauncher filters={filters} opportunities={opportunities} />}
       />
 
       <FlipTable
