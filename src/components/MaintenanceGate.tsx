@@ -15,6 +15,21 @@ export default function MaintenanceGate({ children }: { children: React.ReactNod
   const [authError, setAuthError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  async function verifyOwnerStatus(userId: string): Promise<boolean> {
+    const { data: rpcOwner, error: rpcError } = await supabase.rpc('check_is_owner');
+    if (!rpcError && typeof rpcOwner === 'boolean') {
+      return rpcOwner;
+    }
+
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', userId)
+      .maybeSingle();
+
+    return profile?.role === 'dono' || profile?.role === 'admin';
+  }
+
   async function evaluateAccess() {
     setChecking(true);
 
@@ -34,13 +49,8 @@ export default function MaintenanceGate({ children }: { children: React.ReactNod
     const userId = sessionData.session?.user?.id;
 
     if (userId) {
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', userId)
-        .maybeSingle();
-
-      setIsOwner(profile?.role === 'admin');
+      const ownerConfirmed = await verifyOwnerStatus(userId);
+      setIsOwner(ownerConfirmed);
     } else {
       setIsOwner(false);
     }
@@ -77,20 +87,16 @@ export default function MaintenanceGate({ children }: { children: React.ReactNod
       });
 
       if (error || !data.user) {
-        setAuthError('Login ou senha inválidos.');
+        setAuthError('Usuário ou senha inválidos.');
         setSubmitting(false);
         return;
       }
 
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', data.user.id)
-        .maybeSingle();
+      const ownerConfirmed = await verifyOwnerStatus(data.user.id);
 
-      if (profile?.role !== 'admin') {
+      if (!ownerConfirmed) {
         await supabase.auth.signOut();
-        setAuthError('Acesso negado: modo manutenção exclusivo para o dono do site.');
+        setAuthError('Acesso negado: modo manutenção exclusivo para a conta dono.');
         setSubmitting(false);
         return;
       }
@@ -148,18 +154,19 @@ export default function MaintenanceGate({ children }: { children: React.ReactNod
               onClick={() => setShowLogin(true)}
               className="text-xs text-[#94A3B8] hover:text-[#F59E0B] underline underline-offset-4 transition"
             >
-              Acesso exclusivo do proprietário
+              Acesso exclusivo do dono
             </button>
           ) : (
             <form onSubmit={handleOwnerLogin} className="mt-4 text-left space-y-3 border-t border-[#1F2937] pt-5">
               <div>
-                <label className="block text-xs text-[#94A3B8] mb-1">Login do Dono</label>
+                <label className="block text-xs text-[#94A3B8] mb-1">Usuário</label>
                 <input
                   type="text"
                   required
+                  autoComplete="username"
                   value={loginInput}
                   onChange={(e) => setLoginInput(e.target.value)}
-                  placeholder="leguihadm"
+                  placeholder="Usuário"
                   className="w-full px-3 py-2 rounded-lg bg-[#0B0F19] border border-[#1F2937] text-sm text-[#F8FAFC] focus:outline-none focus:border-[#F59E0B]"
                 />
               </div>
@@ -168,9 +175,10 @@ export default function MaintenanceGate({ children }: { children: React.ReactNod
                 <input
                   type="password"
                   required
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
+                  placeholder="Senha"
                   className="w-full px-3 py-2 rounded-lg bg-[#0B0F19] border border-[#1F2937] text-sm text-[#F8FAFC] focus:outline-none focus:border-[#F59E0B]"
                 />
               </div>
@@ -188,7 +196,7 @@ export default function MaintenanceGate({ children }: { children: React.ReactNod
                   disabled={submitting}
                   className="px-4 py-2 rounded-lg bg-[#F59E0B] text-[#0B0F19] text-xs font-bold hover:brightness-110 disabled:opacity-50"
                 >
-                  {submitting ? 'Entrando...' : 'Entrar como Dono'}
+                  {submitting ? 'Entrando...' : 'Entrar'}
                 </button>
               </div>
             </form>
@@ -202,7 +210,7 @@ export default function MaintenanceGate({ children }: { children: React.ReactNod
     <>
       {maintenanceOn && isOwner && (
         <div className="w-full bg-[#F59E0B] text-[#0B0F19] px-4 py-1.5 text-xs font-bold flex items-center justify-between">
-          <span>MODO MANUTENÇÃO ATIVO — Apenas sua conta de dono está vendo o site.</span>
+          <span>MODO MANUTENÇÃO ATIVO — Apenas a conta dono está vendo o site.</span>
           <button
             type="button"
             onClick={handleDisableMaintenance}
