@@ -11,7 +11,8 @@ export interface HeaderProps {
   overlaySlot: ReactNode;
   isAuthenticated: boolean;
   role: UserRole;
-  isPremium: boolean;
+  isOwnerUser: boolean;
+  hasFullAccess: boolean;
   maintenanceMode?: boolean;
   authLoading?: boolean;
   userDisplayName: string | null;
@@ -45,7 +46,7 @@ function HeaderBannerSlot({ imageSrc, imageAlt }: { imageSrc?: string; imageAlt?
 
 /**
  * Cabeçalho fixo desktop (`min-h-[132px]`) exibindo marca, Servidor Americas,
- * banner central, ferramentas operacionais e controles de conta/cargos (`admin`, `moderator`, `premium`, `free`).
+ * banner central, ferramentas operacionais e badge dourado `DONO` sem avisos de compra.
  */
 export function Header({
   activeItemCount,
@@ -53,7 +54,8 @@ export function Header({
   overlaySlot,
   isAuthenticated,
   role,
-  isPremium,
+  isOwnerUser,
+  hasFullAccess,
   maintenanceMode = false,
   authLoading = false,
   userDisplayName,
@@ -64,9 +66,11 @@ export function Header({
   bannerImageSrc,
   bannerImageAlt,
 }: HeaderProps) {
-  const badge = ROLE_BADGES[role];
-  const staffMember = isStaff(role);
-  const masterAdmin = isMasterAdmin(role);
+  const effectiveRole: UserRole = isOwnerUser && role !== 'admin' ? 'dono' : role;
+  const badge = ROLE_BADGES[effectiveRole];
+  const staffMember = isOwnerUser || isStaff(effectiveRole);
+  const masterAdmin = isOwnerUser || isMasterAdmin(effectiveRole);
+  const showUpgradeButton = !isOwnerUser && !hasFullAccess && effectiveRole === 'free';
 
   return (
     <header
@@ -106,13 +110,13 @@ export function Header({
         <button
           id="btn-manage-active-items"
           type="button"
-          onClick={isPremium ? onOpenItemManager : onOpenPricing}
-          title={isPremium ? 'Gerenciar catálogo de itens ativos' : 'Disponível no plano Premium'}
+          onClick={hasFullAccess ? onOpenItemManager : onOpenPricing}
+          title={hasFullAccess ? 'Gerenciar catálogo de itens ativos' : 'Disponível no plano Premium'}
           className="inline-flex h-10 items-center gap-2 rounded-md border border-[#F59E0B]/50 bg-[#0B0F19] px-3 text-xs font-semibold text-[#F59E0B] transition-colors hover:bg-[#1E293B]"
         >
           <span>Gerenciar Itens Ativos</span>
           <span className="rounded bg-[#F59E0B]/15 px-1.5 py-0.5 font-mono text-[11px] tabular-nums">{formatSilver(activeItemCount)}</span>
-          {!isPremium && (
+          {!hasFullAccess && (
             <span className="rounded border border-[#F59E0B]/40 bg-[#F59E0B]/20 px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#F59E0B]">PREMIUM</span>
           )}
         </button>
@@ -136,7 +140,7 @@ export function Header({
           <div className="flex items-center gap-2">
             <div className="flex h-10 items-center gap-2 rounded-md border border-[#1F2937] bg-[#0B0F19] px-3 text-xs">
               <span className="max-w-[128px] truncate font-medium text-[#F8FAFC]">{userDisplayName ?? 'Conta'}</span>
-              <span className={`rounded px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide ${badge.className}`}>{badge.label}</span>
+              <span className={`rounded px-2 py-0.5 text-[10px] font-extrabold tracking-wide ${badge.className}`}>{badge.label}</span>
             </div>
 
             {staffMember && (
@@ -146,15 +150,15 @@ export function Header({
                 onClick={onOpenStaffPanel}
                 className={`inline-flex h-10 items-center rounded-md border px-3 text-xs font-bold transition-colors ${
                   masterAdmin
-                    ? 'border-[#EF4444]/60 bg-[#EF4444]/15 text-[#F59E0B] hover:bg-[#EF4444]/25'
+                    ? 'border-[#F59E0B]/60 bg-[#F59E0B]/15 text-[#F59E0B] hover:bg-[#F59E0B]/25'
                     : 'border-purple-500/50 bg-purple-500/15 text-purple-300 hover:bg-purple-500/25'
                 }`}
               >
-                {masterAdmin ? 'Painel Admin Mestre' : 'Painel Mod'}
+                {effectiveRole === 'dono' ? 'Painel Dono' : masterAdmin ? 'Painel Admin' : 'Painel Mod'}
               </button>
             )}
 
-            {role === 'free' && (
+            {showUpgradeButton && (
               <button id="btn-header-subscribe-premium" type="button" onClick={onOpenPricing} className="inline-flex h-10 items-center rounded-md bg-[#F59E0B] px-3 text-xs font-bold text-[#0B0F19] hover:opacity-90">
                 Assinar Premium
               </button>

@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse, type NextRequest } from 'next/server';
+import { isOwner } from '@/types/auth';
 import {
   BILLING_PLANS,
   isValidBillingPlanId,
@@ -43,24 +44,16 @@ async function buildGatewaySession(params: {
   const externalRef = encodeURIComponent(`${userId}:${plan.id}`);
 
   if (provider === 'mercadopago') {
-    // Mercado Pago: POST https://api.mercadopago.com/v1/payments (Pix/Boleto) ou /checkout/preferences (Cartão)
     return {
       checkoutId,
-      pixCopyPaste:
-        paymentMethod === 'pix'
-          ? `00020126580014br.gov.bcb.pix0136silvermaker-${checkoutId}5204000053039865802BR`
-          : null,
+      pixCopyPaste: paymentMethod === 'pix' ? `00020126580014br.gov.bcb.pix0136silvermaker-${checkoutId}5204000053039865802BR` : null,
       pixQrCodeBase64: null,
-      checkoutUrl:
-        paymentMethod !== 'pix'
-          ? `${origin}/?checkout_provider=mercadopago&method=${paymentMethod}&ref=${externalRef}`
-          : null,
+      checkoutUrl: paymentMethod !== 'pix' ? `${origin}/?checkout_provider=mercadopago&method=${paymentMethod}&ref=${externalRef}` : null,
       message: 'Sessão Mercado Pago iniciada. Conclua o pagamento para liberar o SilverMaker Premium.',
     };
   }
 
   if (provider === 'stripe') {
-    // Stripe: POST https://api.stripe.com/v1/checkout/sessions com metadata { userId, planId: plan.id }
     return {
       checkoutId,
       pixCopyPaste: null,
@@ -123,6 +116,23 @@ export async function POST(req: NextRequest) {
   const provider = resolveConfiguredProvider();
   const expiresAtIso = new Date(Date.now() + 30 * 60 * 1000).toISOString();
 
+  if (isOwner({ email: authData.user.email, username: authData.user.user_metadata?.username as string | undefined, role: authData.user.user_metadata?.role as string | undefined })) {
+    return NextResponse.json({
+      checkoutId: 'owner_full_access',
+      provider: 'sandbox',
+      planId: plan.id,
+      paymentMethod: body.paymentMethod,
+      amountCents: 0,
+      durationDays: plan.durationDays,
+      status: 'approved',
+      pixCopyPaste: null,
+      pixQrCodeBase64: null,
+      checkoutUrl: null,
+      expiresAtIso,
+      message: 'Conta Dono já possui acesso total vitalício.',
+    } satisfies CheckoutSessionResponse);
+  }
+
   if (
     body.simulateSandboxApproval &&
     process.env.NEXT_PUBLIC_PAYMENT_SANDBOX === 'true' &&
@@ -136,12 +146,7 @@ export async function POST(req: NextRequest) {
 
     await adminClient
       .from('profiles')
-      .update({
-        role: 'premium',
-        plan_expires_at: newExpiration,
-        payment_provider: 'sandbox',
-        subscription_id: sandboxSubId,
-      })
+      .update({ role: 'premium', plan_expires_at: newExpiration, payment_provider: 'sandbox', subscription_id: sandboxSubId })
       .eq('id', authData.user.id)
       .in('role', ['free', 'premium']);
 

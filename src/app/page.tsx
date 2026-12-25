@@ -15,13 +15,14 @@ import { useAuthAndMaintenance } from '@/hooks/useAuthAndMaintenance';
 import { calculateFlips, DEFAULT_FLIP_FILTERS } from '@/lib/flipCalculator';
 import { formatMarginPercent, formatRelativeTime, formatSilver } from '@/lib/formatters';
 import { fetchActiveMarketSnapshot, type ActiveMarketSnapshot } from '@/lib/marketApi';
-import { filterOpportunitiesForAccess, type AuthModalTab } from '@/types/auth';
+import { filterOpportunitiesForAccess, resolveEffectiveFilters } from '@/lib/planAccess';
+import type { AuthModalTab } from '@/types/auth';
 import type { BillingPlanId } from '@/types/billing';
 import type { FlipFilterState } from '@/types/market';
 
 export default function HomePage() {
   const {
-    user, profile, role, isPremium, isStaffUser, loading: authLoading,
+    user, profile, role, isOwnerUser, hasFullAccessUser, isStaffUser, loading: authLoading,
     maintenanceMode, maintenanceMessage, signInWithLoginOrEmail,
     signOut, refreshProfile, toggleMaintenanceMode,
   } = useAuthAndMaintenance();
@@ -51,28 +52,20 @@ export default function HomePage() {
     return () => { active = false; };
   }, []);
 
-  const effectiveFilters = useMemo<FlipFilterState>(() => {
-    if (isPremium) return filters;
-    return {
-      ...filters,
-      minMargin: 30,
-      enchantment: DEFAULT_FLIP_FILTERS.enchantment,
-      quality: DEFAULT_FLIP_FILTERS.quality,
-      excludeHighQuality: DEFAULT_FLIP_FILTERS.excludeHighQuality,
-      maxMarginPercent: DEFAULT_FLIP_FILTERS.maxMarginPercent,
-      antiOutlierEnabled: DEFAULT_FLIP_FILTERS.antiOutlierEnabled,
-    };
-  }, [filters, isPremium]);
+  const effectiveFilters = useMemo<FlipFilterState>(
+    () => resolveEffectiveFilters(filters, hasFullAccessUser),
+    [filters, hasFullAccessUser]
+  );
 
   const allRouteOpportunities = useMemo(() => {
     if (!snapshot) return [];
-    const baseFilters = isPremium ? effectiveFilters : { ...effectiveFilters, minMargin: 0 };
+    const baseFilters = hasFullAccessUser ? effectiveFilters : { ...effectiveFilters, minMargin: 0 };
     return calculateFlips(snapshot.activeItems, snapshot.prices, baseFilters);
-  }, [snapshot, effectiveFilters, isPremium]);
+  }, [snapshot, effectiveFilters, hasFullAccessUser]);
 
   const visibleOpportunities = useMemo(
-    () => filterOpportunitiesForAccess(allRouteOpportunities, isPremium),
-    [allRouteOpportunities, isPremium]
+    () => filterOpportunitiesForAccess(allRouteOpportunities, hasFullAccessUser),
+    [allRouteOpportunities, hasFullAccessUser]
   );
 
   const filterResetToken = useMemo(() => JSON.stringify(effectiveFilters), [effectiveFilters]);
@@ -86,9 +79,13 @@ export default function HomePage() {
     setAuthModal({ open: true, tab });
   }, []);
 
-  const handleOpenPricing = useCallback(() => setIsPricingOpen(true), []);
+  const handleOpenPricing = useCallback(() => {
+    if (isOwnerUser) return;
+    setIsPricingOpen(true);
+  }, [isOwnerUser]);
 
   const handleSelectPlan = useCallback((planId: BillingPlanId) => {
+    if (isOwnerUser) return;
     setSelectedPlanId(planId);
     setIsPricingOpen(false);
     if (!user) {
@@ -97,16 +94,16 @@ export default function HomePage() {
       return;
     }
     setIsCheckoutOpen(true);
-  }, [user]);
+  }, [isOwnerUser, user]);
 
   const handleAuthSuccess = useCallback(() => {
     void refreshProfile();
-    if (pendingCheckoutPlan) {
+    if (pendingCheckoutPlan && !isOwnerUser) {
       setSelectedPlanId(pendingCheckoutPlan);
       setPendingCheckoutPlan(null);
       setIsCheckoutOpen(true);
     }
-  }, [pendingCheckoutPlan, refreshProfile]);
+  }, [isOwnerUser, pendingCheckoutPlan, refreshProfile]);
 
   const handleFilterChange = useCallback((patch: Partial<FlipFilterState>) => {
     setFilters((prev) => ({ ...prev, ...patch }));
@@ -125,10 +122,11 @@ export default function HomePage() {
     <div className="space-y-6">
       <Header
         activeItemCount={activeCount}
-        onOpenItemManager={() => (isPremium ? setIsManagerOpen(true) : handleOpenPricing())}
+        onOpenItemManager={() => (hasFullAccessUser ? setIsManagerOpen(true) : handleOpenPricing())}
         isAuthenticated={Boolean(user)}
         role={role}
-        isPremium={isPremium}
+        isOwnerUser={isOwnerUser}
+        hasFullAccess={hasFullAccessUser}
         maintenanceMode={maintenanceMode}
         authLoading={authLoading}
         userDisplayName={userDisplayName}
@@ -142,7 +140,8 @@ export default function HomePage() {
             opportunities={visibleOpportunities}
             totalRouteCount={allRouteOpportunities.length}
             isLoading={isLoading}
-            isPremium={isPremium}
+            isPremium={hasFullAccessUser}
+            isOwnerUser={isOwnerUser}
             onChangeFilters={handleFilterChange}
             onResetFilters={() => setFilters(DEFAULT_FLIP_FILTERS)}
             onRefresh={loadSnapshot}
@@ -173,17 +172,17 @@ export default function HomePage() {
             <span className="font-mono text-[11px] text-[#94A3B8]">{snapshot ? formatRelativeTime(snapshot.fetchedAtIso) : ''}</span>
           </div>
           <p className="mt-1.5 font-mono text-2xl font-semibold text-[#10B981] tabular-nums">{topMargin !== null ? formatMarginPercent(topMargin) : '—'}</p>
-          <p className="mt-1 text-[11px] text-[#94A3B8]">{isPremium ? 'Acesso completo a todas as margens' : 'Gratuito: 5 itens na faixa 30%–50%'}</p>
+          <p className="mt-1 text-[11px] text-[#94A3B8]">{isOwnerUser ? 'Acesso Dono irrestrito ativo' : hasFullAccessUser ? 'Acesso completo a todas as margens' : 'Gratuito: 5 itens na faixa 30%–50%'}</p>
         </article>
       </section>
 
-      <FlipFilterBar filters={effectiveFilters} isLoading={isLoading} isPro={isPremium} onChange={handleFilterChange} onReset={() => setFilters(DEFAULT_FLIP_FILTERS)} onRefresh={loadSnapshot} onOpenPricing={handleOpenPricing} />
-      <FlipTable opportunities={visibleOpportunities} totalRouteCount={allRouteOpportunities.length} activeItemCount={activeCount} isLoading={isLoading} resetToken={filterResetToken} isPremium={isPremium} isAuthenticated={Boolean(user)} onOpenItemManager={() => (isPremium ? setIsManagerOpen(true) : handleOpenPricing())} onOpenAuth={handleOpenAuth} onOpenPricing={handleOpenPricing} />
+      <FlipFilterBar filters={effectiveFilters} isLoading={isLoading} isPro={hasFullAccessUser} onChange={handleFilterChange} onReset={() => setFilters(DEFAULT_FLIP_FILTERS)} onRefresh={loadSnapshot} onOpenPricing={handleOpenPricing} />
+      <FlipTable opportunities={visibleOpportunities} totalRouteCount={allRouteOpportunities.length} activeItemCount={activeCount} isLoading={isLoading} resetToken={filterResetToken} isPremium={hasFullAccessUser} isAuthenticated={Boolean(user)} onOpenItemManager={() => (hasFullAccessUser ? setIsManagerOpen(true) : handleOpenPricing())} onOpenAuth={handleOpenAuth} onOpenPricing={handleOpenPricing} />
 
-      {isPremium && <ItemManagerModal isOpen={isManagerOpen} onClose={() => { setIsManagerOpen(false); void loadSnapshot(); }} />}
+      {hasFullAccessUser && <ItemManagerModal isOpen={isManagerOpen} onClose={() => { setIsManagerOpen(false); void loadSnapshot(); }} />}
       {isStaffUser && <StaffPanelModal isOpen={isStaffPanelOpen} role={role} userDisplayName={userDisplayName} maintenanceMode={maintenanceMode} maintenanceMessage={maintenanceMessage} onToggleMaintenance={toggleMaintenanceMode} onClose={() => setIsStaffPanelOpen(false)} />}
-      <PricingModal isOpen={isPricingOpen} isAuthenticated={Boolean(user)} isPremium={isPremium} initialPlanId={selectedPlanId} onClose={() => setIsPricingOpen(false)} onSelectPlan={handleSelectPlan} />
-      <CheckoutModal isOpen={isCheckoutOpen} planId={selectedPlanId} onBackToPricing={() => { setIsCheckoutOpen(false); setIsPricingOpen(true); }} onClose={() => setIsCheckoutOpen(false)} onPaymentApproved={() => refreshProfile()} />
+      {!isOwnerUser && <PricingModal isOpen={isPricingOpen} isAuthenticated={Boolean(user)} isPremium={hasFullAccessUser} initialPlanId={selectedPlanId} onClose={() => setIsPricingOpen(false)} onSelectPlan={handleSelectPlan} />}
+      {!isOwnerUser && <CheckoutModal isOpen={isCheckoutOpen} planId={selectedPlanId} onBackToPricing={() => { setIsCheckoutOpen(false); setIsPricingOpen(true); }} onClose={() => setIsCheckoutOpen(false)} onPaymentApproved={() => refreshProfile()} />}
       <AuthModal isOpen={authModal.open} initialTab={authModal.tab} onSignIn={signInWithLoginOrEmail} onClose={() => { setPendingCheckoutPlan(null); setAuthModal((p) => ({ ...p, open: false })); }} onSuccess={handleAuthSuccess} />
     </div>
   );

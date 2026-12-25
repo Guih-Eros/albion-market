@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { CopyItemButton } from '@/components/CopyItemButton';
 import { OverlayConfigDrawer } from '@/components/OverlayConfigDrawer';
 import { formatMarginPercent, formatProfitSilver, formatRelativeTime, formatSilver } from '@/lib/formatters';
-import { getAccessLimits } from '@/types/auth';
+import { getAccessLimits } from '@/lib/planAccess';
 import type { FlipFilterState, FlipOpportunity, QuoteAlertLevel } from '@/types/market';
 
 export interface OverlayContentProps {
@@ -14,6 +14,7 @@ export interface OverlayContentProps {
   isLoading?: boolean;
   isPopupFallback: boolean;
   isPremium: boolean;
+  isOwnerUser?: boolean;
   onChangeFilters: (patch: Partial<FlipFilterState>) => void;
   onResetFilters: () => void;
   onRefresh?: () => void;
@@ -41,8 +42,8 @@ function ConfigSlidersIcon() {
 
 /**
  * Interface interna da janela flutuante (`460x640`):
- * - Sem conta / `free`: até 5 itens na faixa 30%–50%, sem abinha Config, com CTA Assinar Premium.
- * - `premium` / `moderator` / `admin`: até 40 itens em todas as margens + abinha Config ao vivo.
+ * - `dono` / `admin` / `moderator` / `premium`: acesso completo com abinha `Config` ao vivo e sem rodapé de bloqueio.
+ * - Sem conta / `free`: até 5 itens na faixa 30%–50%, sem abinha `Config`.
  */
 export function OverlayContent({
   filters,
@@ -51,17 +52,21 @@ export function OverlayContent({
   isLoading = false,
   isPopupFallback,
   isPremium,
+  isOwnerUser = false,
   onChangeFilters,
   onResetFilters,
   onRefresh,
   onOpenPricing,
 }: OverlayContentProps) {
   const [isConfigOpen, setIsConfigOpen] = useState(false);
-  const limits = getAccessLimits(isPremium);
+  const fullAccess = isOwnerUser || isPremium;
+  const limits = getAccessLimits(fullAccess, isOwnerUser);
 
   const buyModeLabel = filters.buySide === 'direct' ? 'Compra Direta' : 'Ordem de Compra';
   const sellModeLabel = filters.sellSide === 'direct' ? 'Venda Direta' : 'Ordem de Venda';
-  const visibleOpportunities = opportunities.slice(0, limits.maxOverlayOffers);
+  const visibleOpportunities = isOwnerUser
+    ? opportunities
+    : opportunities.slice(0, limits.maxOverlayOffers);
   const hiddenCount = Math.max(0, totalRouteCount - visibleOpportunities.length);
 
   return (
@@ -125,9 +130,9 @@ export function OverlayContent({
         ) : visibleOpportunities.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-6 py-10 text-center">
             <p className="text-xs font-semibold text-[#F8FAFC]">
-              {!isPremium && totalRouteCount > 0 ? 'Ofertas lucrativas fora da faixa Gratuita (30%–50%)' : 'Nenhuma oferta lucrativa para os filtros escolhidos'}
+              {!fullAccess && totalRouteCount > 0 ? 'Ofertas lucrativas fora da faixa Gratuita (30%–50%)' : 'Nenhuma oferta lucrativa para os filtros escolhidos'}
             </p>
-            {!isPremium && (
+            {!fullAccess && (
               <button type="button" onClick={onOpenPricing} className="mt-3 rounded bg-[#F59E0B] px-3 py-1.5 font-bold text-[#0B0F19] hover:opacity-90">
                 Assinar Premium
               </button>
@@ -160,14 +165,12 @@ export function OverlayContent({
                 </article>
               );
             })}
-            {!isPremium ? (
+            {!fullAccess && (
               <div className="space-y-2 bg-[#111827] px-3.5 py-3 text-center text-[11px]">
                 <p className="text-[#94A3B8] tabular-nums">Modo Gratuito: máx. <strong className="text-[#F8FAFC]">5 itens (30%–50%)</strong>{hiddenCount > 0 && ` • +${formatSilver(hiddenCount)} ocultos`}.</p>
                 <button type="button" onClick={onOpenPricing} className="rounded bg-[#F59E0B] px-3 py-1 font-bold text-[#0B0F19] hover:opacity-90">Assinar Premium</button>
               </div>
-            ) : hiddenCount > 0 ? (
-              <div className="bg-[#111827] px-3.5 py-2.5 text-center text-[11px] text-[#94A3B8] tabular-nums">Exibindo o <strong className="text-[#F8FAFC]">top {limits.maxOverlayOffers}</strong> de <strong className="text-[#F8FAFC]">{formatSilver(totalRouteCount)}</strong> ofertas.</div>
-            ) : null}
+            )}
           </>
         )}
       </div>

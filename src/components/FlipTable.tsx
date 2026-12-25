@@ -4,7 +4,8 @@ import { useMemo, useState, useSyncExternalStore, type DragEvent, type ReactNode
 import { CopyItemButton } from '@/components/CopyItemButton';
 import { TablePagination } from '@/components/TablePagination';
 import { formatMarginPercent, formatProfitSilver, formatRelativeTime, formatSilver } from '@/lib/formatters';
-import { FREE_ACCESS_LIMITS, type AuthModalTab } from '@/types/auth';
+import { FREE_ACCESS_LIMITS } from '@/lib/planAccess';
+import type { AuthModalTab } from '@/types/auth';
 import type { FlipOpportunity, FlipPageSize, QuoteAlertLevel } from '@/types/market';
 
 export type FlipColumnId = 'item' | 'buy' | 'margin' | 'sell' | 'profit';

@@ -1,12 +1,10 @@
 /**
- * Hierarquia de cargos (`admin`, `moderator`, `premium`, `free`), perfil de usuário,
- * configurações de Modo Manutenção e regras de acesso do SilverMaker.
+ * Hierarquia unificada de cargos (`dono`, `admin`, `moderator`, `premium`, `free`),
+ * contratos de perfil e verificações de autoridade máxima da conta Dono (`leguihadm`).
  */
 
-import type { FlipOpportunity } from '@/types/market';
-
-/** Hierarquia oficial de cargos do SilverMaker (`dono` / `admin` > `moderator` > `premium` > `free`). */
-export type UserRole = 'free' | 'premium' | 'moderator' | 'admin' | 'dono';
+/** Hierarquia oficial de cargos do SilverMaker (`dono` > `admin` > `moderator` > `premium` > `free`). */
+export type UserRole = 'free' | 'premium' | 'moderator' | 'dono' | 'admin';
 
 /** Abas disponíveis no modal de autenticação (`AuthModal`). */
 export type AuthModalTab = 'login' | 'signup';
@@ -23,6 +21,13 @@ export interface UserProfile {
   subscription_id?: string | null;
 }
 
+/** Identidade mínima usada para reconhecer a conta Dono mesmo antes do carregamento completo. */
+export interface AccountIdentityLike {
+  role?: string | null;
+  username?: string | null;
+  email?: string | null;
+}
+
 /** Registro único (`id = 1`) da tabela `public.app_settings` no Supabase. */
 export interface AppSettingsRow {
   id: number;
@@ -31,7 +36,7 @@ export interface AppSettingsRow {
   updated_at?: string | null;
 }
 
-/** Limites operacionais e permissões de recursos conforme o nível de acesso. */
+/** Limites operacionais e permissões de funcionalidades conforme o perfil do usuário. */
 export interface AccessLimits {
   maxTableOffers: number | null;
   maxOverlayOffers: number;
@@ -42,7 +47,7 @@ export interface AccessLimits {
   canUseAdvancedFilters: boolean;
 }
 
-/** Item comparativo entre Conta Gratuita (`free`) e Assinatura `premium`. */
+/** Linha da tabela comparativa exibida no `PricingModal`. */
 export interface PlanComparisonFeature {
   id: string;
   feature: string;
@@ -50,39 +55,20 @@ export interface PlanComparisonFeature {
   proDescription: string;
 }
 
+export const OWNER_LOGIN_USERNAME = 'leguihadm';
+export const OWNER_LOGIN_EMAIL = 'leguihadm@silvermaker.com.br';
+
 export const DEFAULT_MAINTENANCE_MESSAGE =
   'Estamos atualizando os coletores e otimizando as rotas do Servidor Americas. Voltamos em instantes.';
-
-/** Constantes da regra estrita para visitantes sem conta e contas `free`. */
-export const FREE_ACCESS_LIMITS: AccessLimits = {
-  maxTableOffers: 5,
-  maxOverlayOffers: 5,
-  minAllowedMarginPercent: 30,
-  maxAllowedMarginPercent: 50,
-  canUseOverlayConfig: false,
-  canManageActiveItems: false,
-  canUseAdvancedFilters: false,
-};
-
-/** Constantes de acesso completo para `premium`, `moderator`, `admin` e `dono`. */
-export const PREMIUM_ACCESS_LIMITS: AccessLimits = {
-  maxTableOffers: null,
-  maxOverlayOffers: 40,
-  minAllowedMarginPercent: null,
-  maxAllowedMarginPercent: null,
-  canUseOverlayConfig: true,
-  canManageActiveItems: true,
-  canUseAdvancedFilters: true,
-};
 
 /** Configuração visual dos badges de cargo exibidos no cabeçalho e painel staff. */
 export const ROLE_BADGES: Record<UserRole, { label: string; className: string }> = {
   dono: {
-    label: 'ADMIN MESTRE',
-    className: 'border border-[#EF4444]/60 bg-[#EF4444]/15 text-[#F59E0B]',
+    label: 'DONO',
+    className: 'border border-[#F59E0B] bg-[#F59E0B]/20 text-[#F59E0B]',
   },
   admin: {
-    label: 'ADMIN MESTRE',
+    label: 'ADMIN',
     className: 'border border-[#EF4444]/60 bg-[#EF4444]/15 text-[#F59E0B]',
   },
   moderator: {
@@ -91,7 +77,7 @@ export const ROLE_BADGES: Record<UserRole, { label: string; className: string }>
   },
   premium: {
     label: 'PREMIUM',
-    className: 'border border-[#F59E0B]/50 bg-[#F59E0B]/20 text-[#F59E0B]',
+    className: 'border border-[#F59E0B]/50 bg-[#F59E0B]/15 text-[#F59E0B]',
   },
   free: {
     label: 'GRATUITO',
@@ -99,7 +85,7 @@ export const ROLE_BADGES: Record<UserRole, { label: string; className: string }>
   },
 };
 
-/** Tabela comparativa exibida no modal de assinatura Premium. */
+/** Tabela comparativa entre Conta Gratuita (`free`) e SilverMaker Premium. */
 export const PLAN_COMPARISON_FEATURES: readonly PlanComparisonFeature[] = [
   {
     id: 'margins',
@@ -117,7 +103,7 @@ export const PLAN_COMPARISON_FEATURES: readonly PlanComparisonFeature[] = [
     id: 'overlay',
     feature: 'Modo Overlay Flutuante',
     freeDescription: 'Limitado (5 itens 30%–50%, sem Config)',
-    proDescription: 'Completo (top 40 itens + filtros ao vivo)',
+    proDescription: 'Completo (lista ampla + filtros ao vivo)',
   },
   {
     id: 'catalog',
@@ -127,23 +113,48 @@ export const PLAN_COMPARISON_FEATURES: readonly PlanComparisonFeature[] = [
   },
 ] as const;
 
-/** Verifica se o cargo corresponde à conta mestra (`admin` ou `dono`), acima de todos os cargos. */
-export function isMasterAdmin(role?: UserRole | null): boolean {
-  return role === 'admin' || role === 'dono';
+/**
+ * Verifica se o perfil ou identidade pertence à conta Dono / Admin Mestre
+ * (`role === 'dono' | 'admin'`, `username === 'leguihadm'` ou `email === 'leguihadm@silvermaker.com.br'`).
+ */
+export function isOwner(identity?: AccountIdentityLike | null): boolean {
+  if (!identity) return false;
+  const normalizedRole = identity.role?.trim().toLowerCase();
+  if (normalizedRole === 'dono' || normalizedRole === 'admin') return true;
+
+  const normalizedUsername = identity.username?.trim().toLowerCase();
+  if (normalizedUsername === OWNER_LOGIN_USERNAME) return true;
+
+  const normalizedEmail = identity.email?.trim().toLowerCase();
+  return normalizedEmail === OWNER_LOGIN_EMAIL;
 }
 
-/** Verifica se o cargo pertence à equipe (`moderator`, `admin` ou `dono`) com acesso na manutenção. */
-export function isStaff(role?: UserRole | null): boolean {
-  return role === 'moderator' || role === 'admin' || role === 'dono';
+/** Alias semântico de autoridade máxima compatível com `UserRole` ou `UserProfile`. */
+export function isMasterAdmin(target?: UserRole | AccountIdentityLike | null): boolean {
+  if (!target) return false;
+  if (typeof target === 'string') return target === 'dono' || target === 'admin';
+  return isOwner(target);
+}
+
+/** Verifica se o usuário faz parte da equipe (`dono`, `admin` ou `moderator`). */
+export function isStaff(target?: UserRole | AccountIdentityLike | null): boolean {
+  if (!target) return false;
+  if (typeof target === 'string') {
+    return target === 'dono' || target === 'admin' || target === 'moderator';
+  }
+  if (isOwner(target)) return true;
+  return target.role?.trim().toLowerCase() === 'moderator';
 }
 
 /**
- * Verifica se o perfil possui acesso Premium ativo (`dono`, `admin`, `moderator` ou `premium` não expirado).
- * Evita avaliar `Date.now()` quando `profile` é nulo para preservar prerender no Next.js.
+ * Verifica acesso irrestrito a todas as ferramentas do SilverMaker:
+ * - Retorna `true` imediatamente para `isOwner(profile)` (`dono` / `admin` / `leguihadm`) e `moderator`,
+ *   sem exigir `plan_expires_at`.
+ * - Para `premium`, valida `plan_expires_at` apenas quando preenchido.
  */
-export function hasPremiumAccess(profile: UserProfile | null, nowMs?: number): boolean {
+export function hasFullAccess(profile?: UserProfile | null, nowMs?: number): boolean {
   if (!profile) return false;
-  if (profile.role === 'dono' || profile.role === 'admin' || profile.role === 'moderator') return true;
+  if (isOwner(profile) || profile.role === 'moderator') return true;
   if (profile.role !== 'premium') return false;
   if (!profile.plan_expires_at) return true;
 
@@ -152,22 +163,5 @@ export function hasPremiumAccess(profile: UserProfile | null, nowMs?: number): b
   return expiresAtMs > (nowMs ?? Date.now());
 }
 
-/** Retorna os limites operacionais correspondentes ao status Premium/Staff. */
-export function getAccessLimits(isPremium: boolean): AccessLimits {
-  return isPremium ? PREMIUM_ACCESS_LIMITS : FREE_ACCESS_LIMITS;
-}
-
-/**
- * Aplica a regra de visibilidade de ofertas:
- * - Sem conta ou `free`: apenas até 5 itens cuja margem esteja entre 30% e 50%.
- * - `premium`, `moderator` e `admin`: lista completa sem corte de faixa.
- */
-export function filterOpportunitiesForAccess(
-  opportunities: FlipOpportunity[],
-  isPremium: boolean
-): FlipOpportunity[] {
-  if (isPremium) return opportunities;
-  return opportunities
-    .filter((opp) => opp.profit_margin >= 30 && opp.profit_margin <= 50)
-    .slice(0, FREE_ACCESS_LIMITS.maxTableOffers ?? 5);
-}
+/** Alias de compatibilidade para componentes que consultam `hasPremiumAccess`. */
+export const hasPremiumAccess = hasFullAccess;

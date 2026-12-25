@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { OverlayContent } from '@/components/OverlayContent';
 import { formatSilver } from '@/lib/formatters';
-import { getAccessLimits } from '@/types/auth';
+import { getAccessLimits } from '@/lib/planAccess';
 import type { FlipFilterState, FlipOpportunity } from '@/types/market';
 
 interface DocumentPictureInPictureApi {
@@ -19,6 +19,7 @@ export interface OverlayLauncherProps {
   totalRouteCount: number;
   isLoading?: boolean;
   isPremium: boolean;
+  isOwnerUser?: boolean;
   onChangeFilters: (patch: Partial<FlipFilterState>) => void;
   onResetFilters: () => void;
   onRefresh?: () => void;
@@ -60,7 +61,7 @@ function clonePageStyles(targetDoc: Document) {
 
 /**
  * Gerenciador da janela flutuante (`460x640`) Always-on-Top via Document Picture-in-Picture API
- * com restrição de 5 ofertas (30%–50%, sem Config) para visitantes/`free` e modo completo para `premium`/staff.
+ * com desbloqueio completo para `hasFullAccess` (Dono, Admin, Moderador e Premium).
  */
 export function OverlayLauncher({
   filters,
@@ -68,6 +69,7 @@ export function OverlayLauncher({
   totalRouteCount,
   isLoading = false,
   isPremium,
+  isOwnerUser = false,
   onChangeFilters,
   onResetFilters,
   onRefresh,
@@ -76,8 +78,11 @@ export function OverlayLauncher({
   const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null);
   const [isPopupFallback, setIsPopupFallback] = useState(false);
   const overlayWinRef = useRef<Window | null>(null);
-  const accessLimits = getAccessLimits(isPremium);
-  const overlayCount = Math.min(opportunities.length, accessLimits.maxOverlayOffers);
+  const fullAccess = isOwnerUser || isPremium;
+  const accessLimits = getAccessLimits(fullAccess, isOwnerUser);
+  const overlayCount = isOwnerUser
+    ? opportunities.length
+    : Math.min(opportunities.length, accessLimits.maxOverlayOffers);
 
   useEffect(() => {
     return () => {
@@ -156,7 +161,8 @@ export function OverlayLauncher({
             totalRouteCount={totalRouteCount}
             isLoading={isLoading}
             isPopupFallback={isPopupFallback}
-            isPremium={isPremium}
+            isPremium={fullAccess}
+            isOwnerUser={isOwnerUser}
             onChangeFilters={onChangeFilters}
             onResetFilters={onResetFilters}
             onRefresh={onRefresh}
