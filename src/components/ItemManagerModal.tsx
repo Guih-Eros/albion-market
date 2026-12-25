@@ -1,6 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ItemManagerPagination,
+  type CatalogPageSize,
+} from '@/components/ItemManagerPagination';
 import { ItemManagerTable } from '@/components/ItemManagerTable';
 import { formatSilver } from '@/lib/formatters';
 import { searchCatalogPage, updateCatalogItemsFlags } from '@/lib/marketApi';
@@ -11,7 +15,6 @@ export interface ItemManagerModalProps {
   onClose: () => void;
 }
 
-const PAGE_SIZE = 50;
 const TIERS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 const CATEGORIES = Object.keys(CATEGORY_LABELS);
 const INPUT_CLS = 'mt-1 h-9 w-full rounded-md border border-[#1F2937] bg-[#0B0F19] px-2.5 text-xs text-[#F8FAFC] focus:border-[#F59E0B] focus:outline-none';
@@ -23,8 +26,9 @@ export function ItemManagerModal({ isOpen, onClose }: ItemManagerModalProps) {
   const [tier, setTier] = useState<number | 'all'>('all');
   const [status, setStatus] = useState<CatalogStatusFilter>('all');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<CatalogPageSize>(50);
   const [items, setItems] = useState<CatalogItem[]>([]);
-  const [totalMatched, setTotalMatched] = useState(0);
+  const [totalCount, setTotalCount] = useState(0);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [savingIds, setSavingIds] = useState<Set<string>>(() => new Set());
   const [isLoading, setIsLoading] = useState(false);
@@ -38,20 +42,20 @@ export function ItemManagerModal({ isOpen, onClose }: ItemManagerModalProps) {
     feedbackTimerRef.current = setTimeout(() => setFeedback(null), 2000);
   };
 
-  const fetchPage = useCallback(async (targetPage = page) => {
+  const fetchPage = useCallback(async (targetPage = page, targetSize = pageSize) => {
     setIsLoading(true);
-    const res = await searchCatalogPage({ search, category, tier, status, page: targetPage, pageSize: PAGE_SIZE });
+    const res = await searchCatalogPage({ search, category, tier, status, page: targetPage, pageSize: targetSize });
     setItems(res.items);
-    setTotalMatched(res.totalMatched);
+    setTotalCount(res.totalMatched);
     if (res.errorMessage) setFeedback({ kind: 'error', text: res.errorMessage });
     setIsLoading(false);
-  }, [search, category, tier, status, page]);
+  }, [search, category, tier, status, page, pageSize]);
 
   useEffect(() => {
     if (!isOpen) return;
-    const timer = setTimeout(() => { void fetchPage(page); }, 180);
+    const timer = setTimeout(() => { void fetchPage(page, pageSize); }, 180);
     return () => clearTimeout(timer);
-  }, [isOpen, fetchPage, page]);
+  }, [isOpen, fetchPage, page, pageSize]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -64,23 +68,23 @@ export function ItemManagerModal({ isOpen, onClose }: ItemManagerModalProps) {
   if (!isOpen) return null;
 
   const isHiddenView = status === 'hidden';
-  const totalPages = Math.max(1, Math.ceil(totalMatched / PAGE_SIZE));
   const selectedCount = selectedIds.size;
   const resetFilterPage = () => { setPage(1); setSelectedIds(new Set()); };
   const handlePageChange = (nextPage: number) => { setPage(nextPage); setSelectedIds(new Set()); };
+  const handlePageSizeChange = (nextSize: CatalogPageSize) => { setPageSize(nextSize); setPage(1); setSelectedIds(new Set()); };
   const setRowBusy = (id: string, busy: boolean) => setSavingIds((p) => { const n = new Set(p); if (busy) n.add(id); else n.delete(id); return n; });
   const handleToggleSelect = (id: string) => setSelectedIds((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const handleToggleSelectAllPage = () => setSelectedIds((p) => (items.length > 0 && items.every((i) => p.has(i.item_id)) ? new Set() : new Set(items.map((i) => i.item_id))));
 
   const removeRowsAndMaybeRefetch = (removedIds: Set<string>) => {
-    const nextTotal = Math.max(0, totalMatched - removedIds.size);
+    const nextTotal = Math.max(0, totalCount - removedIds.size);
     const remaining = items.filter((r) => !removedIds.has(r.item_id));
     setItems(remaining);
-    setTotalMatched(nextTotal);
+    setTotalCount(nextTotal);
     setSelectedIds((prev) => new Set([...prev].filter((id) => !removedIds.has(id))));
     if (remaining.length === 0 && nextTotal > 0) {
-      const nextPage = Math.max(1, Math.min(page, Math.ceil(nextTotal / PAGE_SIZE)));
-      if (nextPage !== page) setPage(nextPage); else void fetchPage(nextPage);
+      const nextPage = Math.max(1, Math.min(page, Math.ceil(nextTotal / pageSize)));
+      if (nextPage !== page) setPage(nextPage); else void fetchPage(nextPage, pageSize);
     }
   };
 
@@ -157,7 +161,7 @@ export function ItemManagerModal({ isOpen, onClose }: ItemManagerModalProps) {
 
         <div className="flex items-center justify-between border-b border-[#1F2937] px-6 py-2.5 text-xs">
           <div className="flex items-center gap-3 text-[#94A3B8] tabular-nums">
-            <span>Itens filtrados: <strong className="text-[#F8FAFC]">{formatSilver(totalMatched)}</strong></span>
+            <span>Itens filtrados: <strong className="text-[#F8FAFC]">{formatSilver(totalCount)}</strong></span>
             <span className="text-[#1F2937]">|</span>
             <span>Selecionados: <strong className="text-[#F59E0B]">{formatSilver(selectedCount)}</strong></span>
           </div>
@@ -188,11 +192,7 @@ export function ItemManagerModal({ isOpen, onClose }: ItemManagerModalProps) {
           onUnhideItem={(item) => void applySinglePatch(item, { is_hidden: false }, true, 'reexibido')}
         />
 
-        <footer className="flex items-center justify-between border-t border-[#1F2937] bg-[#0B0F19]/60 px-6 py-3 text-xs">
-          <button type="button" disabled={page <= 1 || isLoading} onClick={() => handlePageChange(Math.max(1, page - 1))} className="rounded border border-[#1F2937] bg-[#111827] px-3.5 py-1.5 font-medium text-[#F8FAFC] hover:bg-[#1E293B] disabled:opacity-40">← Anterior</button>
-          <span className="font-mono text-[#94A3B8] tabular-nums">Página {page} de {totalPages}</span>
-          <button type="button" disabled={page >= totalPages || isLoading} onClick={() => handlePageChange(Math.min(totalPages, page + 1))} className="rounded border border-[#1F2937] bg-[#111827] px-3.5 py-1.5 font-medium text-[#F8FAFC] hover:bg-[#1E293B] disabled:opacity-40">Próxima →</button>
-        </footer>
+        <ItemManagerPagination page={page} pageSize={pageSize} totalCount={totalCount} isLoading={isLoading} onPageChange={handlePageChange} onPageSizeChange={handlePageSizeChange} />
       </div>
     </div>
   );
