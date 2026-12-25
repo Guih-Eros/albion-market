@@ -16,6 +16,8 @@ export interface UserProfile {
   full_name: string | null;
   plan: UserPlan;
   plan_expires_at: string | null;
+  payment_provider?: string | null;
+  subscription_id?: string | null;
 }
 
 /** Limites operacionais e permissões de funcionalidades por plano. */

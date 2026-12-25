@@ -2,16 +2,19 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AuthModal } from '@/components/AuthModal';
+import { CheckoutModal } from '@/components/CheckoutModal';
 import { FlipFilterBar } from '@/components/FlipFilterBar';
 import { FlipTable } from '@/components/FlipTable';
 import { Header } from '@/components/Header';
 import { ItemManagerModal } from '@/components/ItemManagerModal';
 import { OverlayLauncher } from '@/components/OverlayLauncher';
+import { PricingModal } from '@/components/PricingModal';
 import { useAuthProfile } from '@/hooks/useAuthProfile';
 import { calculateFlips, DEFAULT_FLIP_FILTERS } from '@/lib/flipCalculator';
 import { formatMarginPercent, formatRelativeTime, formatSilver } from '@/lib/formatters';
 import { fetchActiveMarketSnapshot, type ActiveMarketSnapshot } from '@/lib/marketApi';
-import { PLAN_COMPARISON_FEATURES, type AuthModalTab } from '@/types/auth';
+import type { AuthModalTab } from '@/types/auth';
+import type { BillingPlanId } from '@/types/billing';
 import type { FlipFilterState } from '@/types/market';
 
 export default function HomePage() {
@@ -24,7 +27,10 @@ export default function HomePage() {
     open: false,
     tab: 'login',
   });
-  const [showPricingPreview, setShowPricingPreview] = useState<boolean>(false);
+  const [isPricingOpen, setIsPricingOpen] = useState<boolean>(false);
+  const [selectedPlanId, setSelectedPlanId] = useState<BillingPlanId>('pro_quarterly');
+  const [isCheckoutOpen, setIsCheckoutOpen] = useState<boolean>(false);
+  const [pendingCheckoutPlan, setPendingCheckoutPlan] = useState<BillingPlanId | null>(null);
 
   const loadSnapshot = useCallback(async () => {
     setIsLoading(true);
@@ -69,12 +75,36 @@ export default function HomePage() {
   const userDisplayName = profile?.full_name || user?.email?.split('@')[0] || null;
 
   const handleOpenAuth = useCallback((tab: AuthModalTab) => {
+    setPendingCheckoutPlan(null);
     setAuthModal({ open: true, tab });
   }, []);
 
   const handleOpenPricing = useCallback(() => {
-    setShowPricingPreview(true);
+    setIsPricingOpen(true);
   }, []);
+
+  const handleSelectPlan = useCallback(
+    (planId: BillingPlanId) => {
+      setSelectedPlanId(planId);
+      setIsPricingOpen(false);
+      if (!user) {
+        setPendingCheckoutPlan(planId);
+        setAuthModal({ open: true, tab: 'signup' });
+        return;
+      }
+      setIsCheckoutOpen(true);
+    },
+    [user]
+  );
+
+  const handleAuthSuccess = useCallback(() => {
+    void refreshProfile();
+    if (pendingCheckoutPlan) {
+      setSelectedPlanId(pendingCheckoutPlan);
+      setPendingCheckoutPlan(null);
+      setIsCheckoutOpen(true);
+    }
+  }, [pendingCheckoutPlan, refreshProfile]);
 
   const handleFilterChange = useCallback((patch: Partial<FlipFilterState>) => {
     setFilters((prev) => ({ ...prev, ...patch }));
@@ -115,31 +145,6 @@ export default function HomePage() {
         }
       />
 
-      {showPricingPreview && !isPro && (
-        <section role="region" aria-label="Plano SilverMaker PRO" className="sm-surface-card border-[#F59E0B]/50 p-5">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <span className="rounded bg-[#F59E0B]/20 px-2 py-0.5 text-[11px] font-bold uppercase text-[#F59E0B]">SilverMaker PRO</span>
-              <h2 className="mt-1.5 text-base font-bold text-[#F8FAFC]">Desbloqueie arbitragem ilimitada no Servidor Americas</h2>
-              <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
-                {PLAN_COMPARISON_FEATURES.map((item) => (
-                  <div key={item.id} className="rounded-md border border-[#1F2937] bg-[#0B0F19] px-3 py-2">
-                    <span className="font-semibold text-[#F59E0B]">{item.feature}:</span>{' '}
-                    <span className="text-[#F8FAFC]">{item.proDescription}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              {!user && (
-                <button type="button" onClick={() => { setShowPricingPreview(false); handleOpenAuth('signup'); }} className="h-9 rounded-md bg-[#F59E0B] px-3.5 text-xs font-bold text-[#0B0F19] hover:opacity-90">Criar Conta Agora</button>
-              )}
-              <button type="button" onClick={() => setShowPricingPreview(false)} className="h-9 rounded-md border border-[#1F2937] bg-[#0B0F19] px-3 text-xs font-semibold text-[#94A3B8] hover:bg-[#1E293B] hover:text-[#F8FAFC]">Fechar</button>
-            </div>
-          </div>
-        </section>
-      )}
-
       <section aria-label="Resumo operacional SilverMaker" className="grid grid-cols-4 gap-4">
         <article className="sm-surface-card px-5 py-4">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">Catálogo Total (items_catalog)</span>
@@ -178,7 +183,9 @@ export default function HomePage() {
       <FlipTable opportunities={opportunities} activeItemCount={activeCount} isLoading={isLoading} resetToken={filterResetToken} isPro={isPro} isAuthenticated={Boolean(user)} onOpenItemManager={() => (isPro ? setIsManagerOpen(true) : handleOpenPricing())} onOpenAuth={handleOpenAuth} onOpenPricing={handleOpenPricing} />
 
       {isPro && <ItemManagerModal isOpen={isManagerOpen} onClose={handleCloseManager} />}
-      <AuthModal isOpen={authModal.open} initialTab={authModal.tab} onClose={() => setAuthModal((prev) => ({ ...prev, open: false }))} onSuccess={() => void refreshProfile()} />
+      <PricingModal isOpen={isPricingOpen} isAuthenticated={Boolean(user)} isPro={isPro} initialPlanId={selectedPlanId} onClose={() => setIsPricingOpen(false)} onSelectPlan={handleSelectPlan} />
+      <CheckoutModal isOpen={isCheckoutOpen} planId={selectedPlanId} onBackToPricing={() => { setIsCheckoutOpen(false); setIsPricingOpen(true); }} onClose={() => setIsCheckoutOpen(false)} onPaymentApproved={() => refreshProfile()} />
+      <AuthModal isOpen={authModal.open} initialTab={authModal.tab} onClose={() => { setPendingCheckoutPlan(null); setAuthModal((prev) => ({ ...prev, open: false })); }} onSuccess={handleAuthSuccess} />
     </div>
   );
 }
