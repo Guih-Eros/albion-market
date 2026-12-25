@@ -163,6 +163,7 @@ export type PublicDatabase = {
     Views: { [_ in never]: never };
     Functions: {
       resolve_login_email: { Args: { login_input: string }; Returns: string | null };
+      check_is_owner: { Args: Record<string, never>; Returns: boolean };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

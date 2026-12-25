@@ -53,7 +53,7 @@ function computeNextExpirationIso(
 /**
  * `POST /api/webhooks/payment`
  * Recebe notificações autenticadas do gateway de pagamento (Mercado Pago / Stripe),
- * valida `PAYMENT_WEBHOOK_SECRET` e promove o usuário para `plan = 'pro'` em `public.profiles`.
+ * valida `PAYMENT_WEBHOOK_SECRET` e promove o usuário para `role = 'premium'` em `public.profiles`.
  */
 export async function POST(req: NextRequest) {
   const webhookSecret = process.env.PAYMENT_WEBHOOK_SECRET?.trim();
@@ -126,7 +126,10 @@ export async function POST(req: NextRequest) {
       ? currentProfile.plan_expires_at
       : null;
   const currentRole =
-    currentProfile && (currentProfile.role === 'admin' || currentProfile.role === 'moderator')
+    currentProfile &&
+    (currentProfile.role === 'dono' ||
+      currentProfile.role === 'admin' ||
+      currentProfile.role === 'moderator')
       ? currentProfile.role
       : 'premium';
 

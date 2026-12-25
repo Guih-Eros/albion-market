@@ -5,8 +5,8 @@ import {
   isValidBillingPlanId,
   isValidPaymentMethod,
   type BillingPlanOffer,
-  type CreateCheckoutRequest,
-  type CreateCheckoutResponse,
+  type CheckoutSessionRequest,
+  type CheckoutSessionResponse,
   type PaymentMethod,
   type PaymentProvider,
 } from '@/types/billing';
@@ -27,9 +27,9 @@ function resolveConfiguredProvider(): PaymentProvider {
 }
 
 /**
- * Adaptador estruturado para criação de cobrança Pix ou Checkout de Cartão.
- * Pronto para conectar a API REST do Mercado Pago (`/v1/payments` / `/checkout/preferences`)
- * ou Stripe (`/v1/checkout/sessions`) usando as credenciais de servidor.
+ * Adaptador modular para criação de cobrança Pix, Cartão de Crédito ou Boleto.
+ * Pronto para plugar a API oficial do Mercado Pago (`MERCADOPAGO_ACCESS_TOKEN`)
+ * ou Stripe (`STRIPE_SECRET_KEY`) preservando `userId` e `plan.id` nos metadados do webhook.
  */
 async function buildGatewaySession(params: {
   provider: PaymentProvider;
@@ -37,18 +37,25 @@ async function buildGatewaySession(params: {
   paymentMethod: PaymentMethod;
   userId: string;
   origin: string;
-}): Promise<Pick<CreateCheckoutResponse, 'checkoutId' | 'pixCopyPaste' | 'pixQrCodeBase64' | 'checkoutUrl' | 'message'>> {
+}): Promise<Pick<CheckoutSessionResponse, 'checkoutId' | 'pixCopyPaste' | 'pixQrCodeBase64' | 'checkoutUrl' | 'message'>> {
   const { provider, plan, paymentMethod, userId, origin } = params;
   const checkoutId = `sm_${plan.id}_${crypto.randomUUID().replace(/-/g, '').slice(0, 14)}`;
+  const externalRef = encodeURIComponent(`${userId}:${plan.id}`);
 
   if (provider === 'mercadopago') {
-    // Mercado Pago: POST https://api.mercadopago.com/v1/payments (Pix) ou /checkout/preferences (Cartão)
+    // Mercado Pago: POST https://api.mercadopago.com/v1/payments (Pix/Boleto) ou /checkout/preferences (Cartão)
     return {
       checkoutId,
-      pixCopyPaste: paymentMethod === 'pix' ? `00020126580014br.gov.bcb.pix0136silvermaker-${checkoutId}5204000053039865802BR` : null,
+      pixCopyPaste:
+        paymentMethod === 'pix'
+          ? `00020126580014br.gov.bcb.pix0136silvermaker-${checkoutId}5204000053039865802BR`
+          : null,
       pixQrCodeBase64: null,
-      checkoutUrl: paymentMethod === 'credit_card' ? `${origin}/?checkout_provider=mercadopago&ref=${encodeURIComponent(`${userId}:${plan.id}`)}` : null,
-      message: 'Cobrança Mercado Pago inicializada. Conclua o pagamento para ativar o plano PRO.',
+      checkoutUrl:
+        paymentMethod !== 'pix'
+          ? `${origin}/?checkout_provider=mercadopago&method=${paymentMethod}&ref=${externalRef}`
+          : null,
+      message: 'Sessão Mercado Pago iniciada. Conclua o pagamento para liberar o SilverMaker Premium.',
     };
   }
 
@@ -58,7 +65,7 @@ async function buildGatewaySession(params: {
       checkoutId,
       pixCopyPaste: null,
       pixQrCodeBase64: null,
-      checkoutUrl: `${origin}/?checkout_provider=stripe&session=${checkoutId}`,
+      checkoutUrl: `${origin}/?checkout_provider=stripe&method=${paymentMethod}&session=${checkoutId}`,
       message: 'Sessão Stripe preparada. Conclua o pagamento na janela segura.',
     };
   }
@@ -70,14 +77,14 @@ async function buildGatewaySession(params: {
         ? `00020126580014br.gov.bcb.pix0136sandbox-${checkoutId}5204000053039865802BR5911SILVERMAKER6008SAOPAULO62070503***6304ABCD`
         : null,
     pixQrCodeBase64: null,
-    checkoutUrl: paymentMethod === 'credit_card' ? `${origin}/?sandbox_checkout=${checkoutId}` : null,
-    message: 'Modo de preparação ativo (defina MERCADOPAGO_ACCESS_TOKEN ou STRIPE_SECRET_KEY em produção).',
+    checkoutUrl: paymentMethod !== 'pix' ? `${origin}/?sandbox_checkout=${checkoutId}&method=${paymentMethod}` : null,
+    message: 'Modo de preparação ativo (configure MERCADOPAGO_ACCESS_TOKEN ou STRIPE_SECRET_KEY em produção).',
   };
 }
 
 /**
  * `POST /api/checkout`
- * Valida a sessão autenticada do usuário no Supabase e gera a intenção de pagamento.
+ * Valida o usuário autenticado no Supabase Auth e cria a sessão de pagamento Premium.
  */
 export async function POST(req: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
@@ -89,7 +96,7 @@ export async function POST(req: NextRequest) {
 
   const accessToken = extractBearerToken(req);
   if (!accessToken) {
-    return NextResponse.json({ error: 'Token de autenticação ausente. Faça login para assinar o plano PRO.' }, { status: 401 });
+    return NextResponse.json({ error: 'Token de autenticação ausente. Faça login para assinar o Premium.' }, { status: 401 });
   }
 
   const authClient = createClient(supabaseUrl, supabaseAnonKey, {
@@ -101,9 +108,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Sessão inválida ou expirada. Entre novamente na sua conta.' }, { status: 401 });
   }
 
-  let body: Partial<CreateCheckoutRequest>;
+  let body: Partial<CheckoutSessionRequest>;
   try {
-    body = (await req.json()) as Partial<CreateCheckoutRequest>;
+    body = (await req.json()) as Partial<CheckoutSessionRequest>;
   } catch {
     return NextResponse.json({ error: 'Corpo JSON inválido.' }, { status: 400 });
   }
@@ -150,8 +157,8 @@ export async function POST(req: NextRequest) {
       pixQrCodeBase64: null,
       checkoutUrl: null,
       expiresAtIso,
-      message: 'Assinatura PRO ativada em modo Sandbox!',
-    } satisfies CreateCheckoutResponse);
+      message: 'Assinatura SilverMaker Premium ativada em modo Sandbox!',
+    } satisfies CheckoutSessionResponse);
   }
 
   const gatewaySession = await buildGatewaySession({
@@ -175,5 +182,5 @@ export async function POST(req: NextRequest) {
     checkoutUrl: gatewaySession.checkoutUrl,
     expiresAtIso,
     message: gatewaySession.message,
-  } satisfies CreateCheckoutResponse);
+  } satisfies CheckoutSessionResponse);
 }

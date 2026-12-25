@@ -28,7 +28,7 @@ export interface AuthAndMaintenanceState {
   toggleMaintenanceMode: (enabled: boolean, message?: string) => Promise<{ ok: boolean; error: string | null }>;
 }
 
-const VALID_ROLES = new Set<UserRole>(['free', 'premium', 'moderator', 'admin']);
+const VALID_ROLES = new Set<UserRole>(['free', 'premium', 'moderator', 'admin', 'dono']);
 
 function buildFallbackProfile(authUser: User): UserProfile {
   const metaName = authUser.user_metadata?.full_name;

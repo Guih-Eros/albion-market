@@ -5,8 +5,8 @@
 
 import type { FlipOpportunity } from '@/types/market';
 
-/** Hierarquia oficial de cargos do SilverMaker (`admin` > `moderator` > `premium` > `free`). */
-export type UserRole = 'free' | 'premium' | 'moderator' | 'admin';
+/** Hierarquia oficial de cargos do SilverMaker (`dono` / `admin` > `moderator` > `premium` > `free`). */
+export type UserRole = 'free' | 'premium' | 'moderator' | 'admin' | 'dono';
 
 /** Abas disponíveis no modal de autenticação (`AuthModal`). */
 export type AuthModalTab = 'login' | 'signup';
@@ -64,7 +64,7 @@ export const FREE_ACCESS_LIMITS: AccessLimits = {
   canUseAdvancedFilters: false,
 };
 
-/** Constantes de acesso completo para `premium`, `moderator` e `admin`. */
+/** Constantes de acesso completo para `premium`, `moderator`, `admin` e `dono`. */
 export const PREMIUM_ACCESS_LIMITS: AccessLimits = {
   maxTableOffers: null,
   maxOverlayOffers: 40,
@@ -77,6 +77,10 @@ export const PREMIUM_ACCESS_LIMITS: AccessLimits = {
 
 /** Configuração visual dos badges de cargo exibidos no cabeçalho e painel staff. */
 export const ROLE_BADGES: Record<UserRole, { label: string; className: string }> = {
+  dono: {
+    label: 'ADMIN MESTRE',
+    className: 'border border-[#EF4444]/60 bg-[#EF4444]/15 text-[#F59E0B]',
+  },
   admin: {
     label: 'ADMIN MESTRE',
     className: 'border border-[#EF4444]/60 bg-[#EF4444]/15 text-[#F59E0B]',
@@ -123,23 +127,23 @@ export const PLAN_COMPARISON_FEATURES: readonly PlanComparisonFeature[] = [
   },
 ] as const;
 
-/** Verifica se o cargo corresponde à conta mestra (`admin`), acima de todos os cargos. */
+/** Verifica se o cargo corresponde à conta mestra (`admin` ou `dono`), acima de todos os cargos. */
 export function isMasterAdmin(role?: UserRole | null): boolean {
-  return role === 'admin';
+  return role === 'admin' || role === 'dono';
 }
 
-/** Verifica se o cargo pertence à equipe (`moderator` ou `admin`) com acesso na manutenção. */
+/** Verifica se o cargo pertence à equipe (`moderator`, `admin` ou `dono`) com acesso na manutenção. */
 export function isStaff(role?: UserRole | null): boolean {
-  return role === 'moderator' || role === 'admin';
+  return role === 'moderator' || role === 'admin' || role === 'dono';
 }
 
 /**
- * Verifica se o perfil possui acesso Premium ativo (`admin`, `moderator` ou `premium` não expirado).
+ * Verifica se o perfil possui acesso Premium ativo (`dono`, `admin`, `moderator` ou `premium` não expirado).
  * Evita avaliar `Date.now()` quando `profile` é nulo para preservar prerender no Next.js.
  */
 export function hasPremiumAccess(profile: UserProfile | null, nowMs?: number): boolean {
   if (!profile) return false;
-  if (profile.role === 'admin' || profile.role === 'moderator') return true;
+  if (profile.role === 'dono' || profile.role === 'admin' || profile.role === 'moderator') return true;
   if (profile.role !== 'premium') return false;
   if (!profile.plan_expires_at) return true;
 

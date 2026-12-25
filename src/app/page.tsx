@@ -33,7 +33,7 @@ export default function HomePage() {
   const [isStaffPanelOpen, setIsStaffPanelOpen] = useState<boolean>(false);
   const [authModal, setAuthModal] = useState<{ open: boolean; tab: AuthModalTab }>({ open: false, tab: 'login' });
   const [isPricingOpen, setIsPricingOpen] = useState<boolean>(false);
-  const [selectedPlanId, setSelectedPlanId] = useState<BillingPlanId>('pro_quarterly');
+  const [selectedPlanId, setSelectedPlanId] = useState<BillingPlanId>('premium_quarterly');
   const [isCheckoutOpen, setIsCheckoutOpen] = useState<boolean>(false);
   const [pendingCheckoutPlan, setPendingCheckoutPlan] = useState<BillingPlanId | null>(null);
 
@@ -182,7 +182,7 @@ export default function HomePage() {
 
       {isPremium && <ItemManagerModal isOpen={isManagerOpen} onClose={() => { setIsManagerOpen(false); void loadSnapshot(); }} />}
       {isStaffUser && <StaffPanelModal isOpen={isStaffPanelOpen} role={role} userDisplayName={userDisplayName} maintenanceMode={maintenanceMode} maintenanceMessage={maintenanceMessage} onToggleMaintenance={toggleMaintenanceMode} onClose={() => setIsStaffPanelOpen(false)} />}
-      <PricingModal isOpen={isPricingOpen} isAuthenticated={Boolean(user)} isPro={isPremium} initialPlanId={selectedPlanId} onClose={() => setIsPricingOpen(false)} onSelectPlan={handleSelectPlan} />
+      <PricingModal isOpen={isPricingOpen} isAuthenticated={Boolean(user)} isPremium={isPremium} initialPlanId={selectedPlanId} onClose={() => setIsPricingOpen(false)} onSelectPlan={handleSelectPlan} />
       <CheckoutModal isOpen={isCheckoutOpen} planId={selectedPlanId} onBackToPricing={() => { setIsCheckoutOpen(false); setIsPricingOpen(true); }} onClose={() => setIsCheckoutOpen(false)} onPaymentApproved={() => refreshProfile()} />
       <AuthModal isOpen={authModal.open} initialTab={authModal.tab} onSignIn={signInWithLoginOrEmail} onClose={() => { setPendingCheckoutPlan(null); setAuthModal((p) => ({ ...p, open: false })); }} onSuccess={handleAuthSuccess} />
     </div>

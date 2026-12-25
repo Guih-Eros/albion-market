@@ -5,9 +5,10 @@ import { useState, type FormEvent } from 'react';
 import { getRuntimeSupabaseClient } from '@/lib/supabase';
 import {
   BILLING_PLANS,
+  PAYMENT_METHOD_OPTIONS,
   formatBrlFromCents,
   type BillingPlanId,
-  type CreateCheckoutResponse,
+  type CheckoutSessionResponse,
   type PaymentMethod,
 } from '@/types/billing';
 
@@ -23,24 +24,38 @@ const INPUT_CLS =
   'mt-1 h-9 w-full rounded-md border border-[#1F2937] bg-[#0B0F19] px-3 text-xs text-[#F8FAFC] placeholder-[#94A3B8]/60 focus:border-[#F59E0B] focus:outline-none';
 const SANDBOX_ENABLED = process.env.NEXT_PUBLIC_PAYMENT_SANDBOX === 'true';
 
-/** Modal de Checkout Dark Mode integrado com `POST /api/checkout` (Pix Copia e Cola / QR Code e Cartão). */
-export function CheckoutModal({ isOpen, planId, onBackToPricing, onClose, onPaymentApproved }: CheckoutModalProps) {
+/**
+ * Checkout Dark Mode modular integrado com `POST /api/checkout`, renderizando
+ * dinamicamente os métodos de `PAYMENT_METHOD_OPTIONS` (Pix, Cartão, Boleto e futuros).
+ */
+export function CheckoutModal({
+  isOpen,
+  planId,
+  onBackToPricing,
+  onClose,
+  onPaymentApproved,
+}: CheckoutModalProps) {
   const [method, setMethod] = useState<PaymentMethod>('pix');
   const [payerDoc, setPayerDoc] = useState('');
   const [couponCode, setCouponCode] = useState('');
   const [processing, setProcessing] = useState(false);
   const [copiedPix, setCopiedPix] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [sessionData, setSessionData] = useState<CreateCheckoutResponse | null>(null);
+  const [sessionData, setSessionData] = useState<CheckoutSessionResponse | null>(null);
 
   if (!isOpen) return null;
 
   const plan = BILLING_PLANS[planId];
+  const activeMethod = PAYMENT_METHOD_OPTIONS.find((m) => m.id === method) ?? PAYMENT_METHOD_OPTIONS[0];
 
   const submitCheckout = async (simulateSandboxApproval = false) => {
     setErrorMsg(null);
-    setProcessing(true);
+    if (activeMethod.requiresDocument && !simulateSandboxApproval && payerDoc.replace(/\D/g, '').length < 11) {
+      setErrorMsg('Informe um CPF válido (11 dígitos) para emissão deste método de pagamento.');
+      return;
+    }
 
+    setProcessing(true);
     try {
       const client = getRuntimeSupabaseClient();
       const sessionRes = client ? await client.auth.getSession() : null;
@@ -61,7 +76,7 @@ export function CheckoutModal({ isOpen, planId, onBackToPricing, onClose, onPaym
         }),
       });
 
-      const payload = (await response.json()) as CreateCheckoutResponse & { error?: string };
+      const payload = (await response.json()) as CheckoutSessionResponse & { error?: string };
       if (!response.ok) throw new Error(payload.error || 'Não foi possível iniciar o pagamento no momento.');
 
       setSessionData(payload);
@@ -70,7 +85,7 @@ export function CheckoutModal({ isOpen, planId, onBackToPricing, onClose, onPaym
         onClose();
         return;
       }
-      if (method === 'credit_card' && payload.checkoutUrl) {
+      if (method !== 'pix' && payload.checkoutUrl) {
         window.open(payload.checkoutUrl, '_blank', 'noopener,noreferrer');
       }
     } catch (err) {
@@ -93,12 +108,12 @@ export function CheckoutModal({ isOpen, planId, onBackToPricing, onClose, onPaym
   };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Checkout SilverMaker PRO" className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-lg rounded-xl border border-[#1F2937] bg-[#111827] p-6 shadow-2xl">
+    <div role="dialog" aria-modal="true" aria-label="Checkout SilverMaker Premium" className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs">
+      <div className="w-full max-w-xl rounded-xl border border-[#1F2937] bg-[#111827] p-6 shadow-2xl">
         <div className="flex items-start justify-between border-b border-[#1F2937] pb-4">
           <div>
             <button type="button" onClick={onBackToPricing} className="text-[11px] font-semibold text-[#F59E0B] hover:underline">← Alterar ciclo do plano</button>
-            <h2 className="mt-1 text-lg font-extrabold text-[#F8FAFC]">Finalizar Assinatura PRO</h2>
+            <h2 className="mt-1 text-lg font-extrabold text-[#F8FAFC]">Finalizar Assinatura SilverMaker Premium</h2>
           </div>
           <button type="button" onClick={onClose} aria-label="Fechar checkout" className="rounded-md border border-[#1F2937] bg-[#0B0F19] px-2.5 py-1 text-xs font-semibold text-[#94A3B8] hover:bg-[#1E293B] hover:text-[#F8FAFC]">✕</button>
         </div>
@@ -106,7 +121,7 @@ export function CheckoutModal({ isOpen, planId, onBackToPricing, onClose, onPaym
         <div className="mt-4 flex items-center justify-between rounded-lg border border-[#1F2937] bg-[#0B0F19] px-4 py-3 text-xs tabular-nums">
           <div>
             <p className="font-bold text-[#F8FAFC]">{plan.name}</p>
-            <p className="text-[#94A3B8]">Duração: {plan.durationDays} dias de acesso completo</p>
+            <p className="text-[#94A3B8]">Acesso completo por {plan.durationDays} dias no Servidor Americas</p>
           </div>
           <div className="text-right">
             <p className="font-mono text-lg font-extrabold text-[#10B981]">{formatBrlFromCents(plan.priceCents)}</p>
@@ -115,26 +130,25 @@ export function CheckoutModal({ isOpen, planId, onBackToPricing, onClose, onPaym
         </div>
 
         <form onSubmit={handleFormSubmit} className="mt-4 space-y-3.5 text-xs">
-          <div className="grid grid-cols-2 gap-2.5">
-            {([
-              { id: 'pix', title: 'Pix', subtitle: 'Aprovação imediata' },
-              { id: 'credit_card', title: 'Cartão de Crédito', subtitle: 'Checkout seguro' },
-            ] as const).map((opt) => (
-              <button key={opt.id} type="button" onClick={() => { setMethod(opt.id); setSessionData(null); }} className={`rounded-lg border p-3 text-left transition-colors ${method === opt.id ? 'border-[#F59E0B] bg-[#F59E0B]/10 text-[#F8FAFC]' : 'border-[#1F2937] bg-[#0B0F19] text-[#94A3B8] hover:bg-[#1E293B]'}`}>
+          <div className="grid grid-cols-3 gap-2">
+            {PAYMENT_METHOD_OPTIONS.map((opt) => (
+              <button key={opt.id} type="button" onClick={() => { setMethod(opt.id); setSessionData(null); setErrorMsg(null); }} className={`rounded-lg border p-2.5 text-left transition-colors ${method === opt.id ? 'border-[#F59E0B] bg-[#F59E0B]/10 text-[#F8FAFC]' : 'border-[#1F2937] bg-[#0B0F19] text-[#94A3B8] hover:bg-[#1E293B]'}`}>
                 <p className="font-bold text-[#F8FAFC]">{opt.title}</p>
-                <p className="mt-0.5 text-[11px] text-[#94A3B8]">{opt.subtitle}</p>
+                <p className="mt-0.5 text-[10px] leading-snug text-[#94A3B8]">{opt.subtitle}</p>
               </button>
             ))}
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label htmlFor="checkout-cpf" className="block text-[11px] font-medium text-[#94A3B8]">CPF (opcional p/ Pix)</label>
+              <label htmlFor="checkout-cpf" className="block text-[11px] font-medium text-[#94A3B8]">
+                CPF {activeMethod.requiresDocument ? '(obrigatório p/ Boleto)' : '(opcional)'}
+              </label>
               <input id="checkout-cpf" type="text" value={payerDoc} onChange={(e) => setPayerDoc(e.target.value)} placeholder="000.000.000-00" className={`${INPUT_CLS} tabular-nums`} />
             </div>
             <div>
-              <label htmlFor="checkout-coupon" className="block text-[11px] font-medium text-[#94A3B8]">Cupom (opcional)</label>
-              <input id="checkout-coupon" type="text" value={couponCode} onChange={(e) => setCouponCode(e.target.value.toUpperCase())} placeholder="AMERIPRO" className={INPUT_CLS} />
+              <label htmlFor="checkout-coupon" className="block text-[11px] font-medium text-[#94A3B8]">Cupom promocional (opcional)</label>
+              <input id="checkout-coupon" type="text" value={couponCode} onChange={(e) => setCouponCode(e.target.value.toUpperCase())} placeholder="SILVERPREMIUM" className={INPUT_CLS} />
             </div>
           </div>
 
@@ -143,7 +157,7 @@ export function CheckoutModal({ isOpen, planId, onBackToPricing, onClose, onPaym
           {sessionData && (
             <div className="space-y-2.5 rounded-lg border border-[#10B981]/40 bg-[#0B0F19] p-3.5">
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-[#10B981]">Pedido #{sessionData.checkoutId.slice(0, 10)}</span>
+                <span className="font-semibold text-[#10B981]">Sessão #{sessionData.checkoutId.slice(0, 12)}</span>
                 <span className="rounded bg-[#111827] px-2 py-0.5 font-mono text-[10px] uppercase text-[#94A3B8]">{sessionData.provider}</span>
               </div>
               <p className="text-[11px] text-[#94A3B8]">{sessionData.message}</p>
@@ -155,14 +169,16 @@ export function CheckoutModal({ isOpen, planId, onBackToPricing, onClose, onPaym
                 </div>
               )}
               {sessionData.checkoutUrl && (
-                <a href={sessionData.checkoutUrl} target="_blank" rel="noopener noreferrer" className="flex h-9 w-full items-center justify-center rounded bg-[#F59E0B] font-bold text-[#0B0F19] hover:opacity-90">Abrir Página Segura do Cartão ↗</a>
+                <a href={sessionData.checkoutUrl} target="_blank" rel="noopener noreferrer" className="flex h-9 w-full items-center justify-center rounded bg-[#F59E0B] font-bold text-[#0B0F19] hover:opacity-90">
+                  Abrir Link Seguro de Pagamento ({activeMethod.title}) ↗
+                </a>
               )}
             </div>
           )}
 
           <div className="flex items-center gap-2 pt-1">
             <button type="submit" disabled={processing} className="h-10 flex-1 rounded-md bg-[#F59E0B] font-extrabold text-[#0B0F19] hover:opacity-90 disabled:opacity-50">
-              {processing ? 'Gerando pagamento...' : method === 'pix' ? 'Gerar Pix Agora' : 'Prosseguir com Cartão'}
+              {processing ? 'Iniciando sessão...' : activeMethod.ctaLabel}
             </button>
             {SANDBOX_ENABLED && (
               <button type="button" disabled={processing} onClick={() => void submitCheckout(true)} className="h-10 rounded-md border border-[#10B981]/50 bg-[#10B981]/15 px-3 font-bold text-[#10B981] hover:bg-[#10B981]/25 disabled:opacity-50">Simular Aprovação (Sandbox)</button>

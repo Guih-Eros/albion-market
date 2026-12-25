@@ -52,7 +52,7 @@ function parseQualityValue(raw: string): Pick<FlipFilterState, 'quality' | 'excl
 }
 
 function ProTag() {
-  return <span className="rounded bg-[#F59E0B]/15 px-1 py-0.5 text-[9px] font-bold text-[#F59E0B]">PRO</span>;
+  return <span className="rounded bg-[#F59E0B]/15 px-1 py-0.5 text-[9px] font-bold text-[#F59E0B]">PREMIUM</span>;
 }
 
 function SideToggle({ value, directLabel, orderLabel, onSelect }: {

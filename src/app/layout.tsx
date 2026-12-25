@@ -14,8 +14,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="pt-BR" className="dark">
-      <body className="bg-[#0B0F19] text-[#F8FAFC] antialiased">
-        <MaintenanceGate>{children}</MaintenanceGate>
+      <body className="min-h-screen min-w-[1120px] bg-[#0B0F19] text-[#F8FAFC] antialiased">
+        <MaintenanceGate>
+          <main className="w-full min-w-[1120px] px-6 pb-10 pt-[152px]">{children}</main>
+        </MaintenanceGate>
       </body>
     </html>
   );

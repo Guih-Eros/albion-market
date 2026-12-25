@@ -1,21 +1,21 @@
 /**
- * Catálogo estruturado de planos PRO, ciclos de cobrança, métodos de pagamento
- * (Pix e Cartão de Crédito) e contratos de Checkout/Webhook do SilverMaker.
+ * Catálogo estruturado de planos SilverMaker Premium (`premium_monthly`, `premium_quarterly`),
+ * formas de pagamento extensíveis (`pix`, `credit_card`, `boleto`) e contratos de Checkout/Webhook.
  */
 
-/** Identificadores dos planos pagantes disponíveis no checkout. */
-export type BillingPlanId = 'pro_monthly' | 'pro_quarterly';
+/** Identificadores oficiais dos ciclos de assinatura do SilverMaker Premium. */
+export type BillingPlanId = 'premium_monthly' | 'premium_quarterly';
 
-/** Formas de pagamento suportadas pelos gateways (Mercado Pago / Stripe). */
-export type PaymentMethod = 'pix' | 'credit_card';
+/** Métodos de pagamento suportados na arquitetura extensível de gateways. */
+export type PaymentMethod = 'pix' | 'credit_card' | 'boleto';
 
-/** Provedor de pagamento selecionado ou configurado no servidor. */
+/** Provedor de pagamento ativo no servidor. */
 export type PaymentProvider = 'mercadopago' | 'stripe' | 'sandbox';
 
-/** Status possíveis de uma sessão/transação de checkout. */
+/** Estados do ciclo de vida de uma sessão de checkout. */
 export type CheckoutTransactionStatus = 'pending' | 'approved' | 'rejected' | 'expired';
 
-/** Definição completa de um ciclo comercial do SilverMaker PRO. */
+/** Definição comercial de um plano pagante do SilverMaker Premium. */
 export interface BillingPlanOffer {
   id: BillingPlanId;
   name: string;
@@ -27,47 +27,81 @@ export interface BillingPlanOffer {
   tagline: string;
 }
 
-/** Catálogo oficial dos ciclos de assinatura do SilverMaker PRO (valores em BRL / centavos). */
+/** Metadados visuais e operacionais de cada forma de pagamento no CheckoutModal. */
+export interface PaymentMethodOption {
+  id: PaymentMethod;
+  title: string;
+  subtitle: string;
+  ctaLabel: string;
+  requiresDocument: boolean;
+}
+
+/** Catálogo oficial dos ciclos Mensal e Trimestral do SilverMaker Premium (em centavos de BRL). */
 export const BILLING_PLANS: Record<BillingPlanId, BillingPlanOffer> = {
-  pro_monthly: {
-    id: 'pro_monthly',
-    name: 'SilverMaker PRO • Mensal',
+  premium_monthly: {
+    id: 'premium_monthly',
+    name: 'SilverMaker Premium • Mensal',
     cycleLabel: 'Mensal',
     durationDays: 30,
     priceCents: 2990,
     monthlyEquivalentCents: 2990,
     discountBadge: null,
-    tagline: 'Acesso completo por 30 dias sem fidelidade.',
+    tagline: '30 dias de acesso completo sem teto de margem e sem fidelidade.',
   },
-  pro_quarterly: {
-    id: 'pro_quarterly',
-    name: 'SilverMaker PRO • Trimestral',
+  premium_quarterly: {
+    id: 'premium_quarterly',
+    name: 'SilverMaker Premium • Trimestral',
     cycleLabel: 'Trimestral',
     durationDays: 90,
     priceCents: 7470,
     monthlyEquivalentCents: 2490,
     discountBadge: 'Economize 17%',
-    tagline: '90 dias de acesso PRO com desconto no ciclo trimestral.',
+    tagline: '90 dias de acesso Premium completo com desconto no ciclo trimestral.',
   },
 };
 
-/** Lista ordenada de ciclos para renderização no seletor de planos. */
+/** Lista ordenada de planos para seleção no PricingModal. */
 export const BILLING_PLAN_LIST: readonly BillingPlanOffer[] = [
-  BILLING_PLANS.pro_monthly,
-  BILLING_PLANS.pro_quarterly,
+  BILLING_PLANS.premium_monthly,
+  BILLING_PLANS.premium_quarterly,
 ] as const;
 
-/** Verifica se um valor desconhecido é um `BillingPlanId` válido. */
+/** Catálogo modular de formas de pagamento (adicione novos métodos aqui para estender a UI). */
+export const PAYMENT_METHOD_OPTIONS: readonly PaymentMethodOption[] = [
+  {
+    id: 'pix',
+    title: 'Pix',
+    subtitle: 'QR Code • Liberação imediata',
+    ctaLabel: 'Gerar QR Code Pix',
+    requiresDocument: false,
+  },
+  {
+    id: 'credit_card',
+    title: 'Cartão de Crédito',
+    subtitle: 'Aprovação instantânea',
+    ctaLabel: 'Pagar com Cartão',
+    requiresDocument: false,
+  },
+  {
+    id: 'boleto',
+    title: 'Boleto Bancário',
+    subtitle: 'Compensação em até 1–2 dias úteis',
+    ctaLabel: 'Emitir Boleto',
+    requiresDocument: true,
+  },
+] as const;
+
+/** Valida se o valor recebido corresponde a um `BillingPlanId` registrado. */
 export function isValidBillingPlanId(value: unknown): value is BillingPlanId {
-  return value === 'pro_monthly' || value === 'pro_quarterly';
+  return value === 'premium_monthly' || value === 'premium_quarterly';
 }
 
-/** Verifica se um valor desconhecido é um `PaymentMethod` válido. */
+/** Valida se o valor recebido corresponde a um `PaymentMethod` registrado. */
 export function isValidPaymentMethod(value: unknown): value is PaymentMethod {
-  return value === 'pix' || value === 'credit_card';
+  return value === 'pix' || value === 'credit_card' || value === 'boleto';
 }
 
-/** Formata valor em centavos para moeda Real (`pt-BR`, ex.: `R$ 29,90`). */
+/** Formata centavos em moeda Real (`pt-BR`, ex.: `R$ 29,90`). */
 export function formatBrlFromCents(cents: number): string {
   return (cents / 100).toLocaleString('pt-BR', {
     style: 'currency',
@@ -77,8 +111,8 @@ export function formatBrlFromCents(cents: number): string {
   });
 }
 
-/** Payload enviado pelo cliente para `POST /api/checkout`. */
-export interface CreateCheckoutRequest {
+/** Requisição enviada pelo cliente para `POST /api/checkout`. */
+export interface CheckoutSessionRequest {
   planId: BillingPlanId;
   paymentMethod: PaymentMethod;
   payerDocument?: string;
@@ -86,8 +120,8 @@ export interface CreateCheckoutRequest {
   simulateSandboxApproval?: boolean;
 }
 
-/** Resposta padronizada retornada por `POST /api/checkout`. */
-export interface CreateCheckoutResponse {
+/** Sessão de checkout retornada por `POST /api/checkout`. */
+export interface CheckoutSessionResponse {
   checkoutId: string;
   provider: PaymentProvider;
   planId: BillingPlanId;
@@ -102,7 +136,7 @@ export interface CreateCheckoutResponse {
   message: string;
 }
 
-/** Payload padronizado recebido por `POST /api/webhooks/payment`. */
+/** Notificação recebida em `POST /api/webhooks/payment` para promover conta a `premium`. */
 export interface PaymentWebhookPayload {
   event?: string;
   status: CheckoutTransactionStatus;
