@@ -2,14 +2,26 @@ name: Coletar Precos Albion (Americas)
 
 on:
   schedule:
-    - cron: '7,37 * * * *'
+    # A cada 20 minutos: atualizacao ultrarrapida apenas dos itens ativos (is_active = true, is_hidden = false)
+    - cron: '13,33,53 * * * *'
+    # De hora em hora: atualizacao completa de todos os itens nao ocultos (ativos priorizados nos primeiros segundos)
+    - cron: '23 * * * *'
   workflow_dispatch:
     inputs:
+      active_only:
+        description: 'Atualizar apenas itens ativos (modo rapido --active-only)'
+        required: false
+        default: true
+        type: boolean
       seed_catalog:
         description: 'Popular catalogo de itens antes de coletar precos (marque na 1a execucao)'
         required: false
         default: false
         type: boolean
+
+concurrency:
+  group: albion-market-collector-americas
+  cancel-in-progress: false
 
 jobs:
   collect:
@@ -24,13 +36,25 @@ jobs:
           node-version: '20'
 
       - name: Popular catalogo de itens (opcional)
-        if: ${{ inputs.seed_catalog == true }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.seed_catalog == true }}
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node scripts/seed-catalog.mjs
 
-      - name: Executar coletor de precos
+      - name: Executar coletor rapido (somente itens ativos)
+        if: >-
+          (github.event_name == 'schedule' && github.event.schedule != '23 * * * *') ||
+          (github.event_name == 'workflow_dispatch' && inputs.active_only == true)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/collector.mjs --active-only
+
+      - name: Executar coletor completo (todos os itens nao ocultos)
+        if: >-
+          (github.event_name == 'schedule' && github.event.schedule == '23 * * * *') ||
+          (github.event_name == 'workflow_dispatch' && inputs.active_only != true)
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

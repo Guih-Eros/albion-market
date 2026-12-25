@@ -1,5 +1,12 @@
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const args = new Set(process.argv.slice(2));
+const ACTIVE_ONLY = args.has('--active-only');
+const DRY_RUN = args.has('--dry-run');
+
+const SUPABASE_URL =
+  process.env.SUPABASE_URL || (DRY_RUN ? process.env.NEXT_PUBLIC_SUPABASE_URL : undefined);
+const SUPABASE_KEY =
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  (DRY_RUN ? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY : undefined);
 
 if (!SUPABASE_URL || !SUPABASE_KEY) {
   throw new Error('Variaveis SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY ausentes.');
@@ -16,6 +23,13 @@ const LOCATIONS = [
   'Black Market',
 ].join(',');
 
+const AODP_BASE = 'https://west.albion-online-data.com/api/v2/stats/prices/';
+const AODP_SUFFIX = `.json?locations=${encodeURIComponent(LOCATIONS)}&qualities=1,2,3,4,5`;
+const MAX_ITEMS_PER_BATCH = 160;
+const MAX_AODP_URL_LENGTH = 4000; // Abaixo do limite de 4.096 caracteres da API AODP
+const BATCH_DELAY_MS = 400; // Bem abaixo de 180 req/min e 300 req/5min
+const UPSERT_FLUSH_THRESHOLD = 1500;
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function toUtcIso(dateStr) {
@@ -23,71 +37,87 @@ function toUtcIso(dateStr) {
   return dateStr.endsWith('Z') ? dateStr : `${dateStr}Z`;
 }
 
-async function fetchAllItemIds() {
-  const allIds = [];
+function buildAodpUrl(itemIds) {
+  return `${AODP_BASE}${encodeURIComponent(itemIds.join(','))}${AODP_SUFFIX}`;
+}
+
+async function fetchCatalogItems() {
+  const items = [];
   const pageSize = 1000;
   let from = 0;
 
-  while (true) {
-    const to = from + pageSize - 1;
-    const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/items_catalog?select=item_id&order=item_id.asc`,
-      {
-        headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: `Bearer ${SUPABASE_KEY}`,
-          Range: `${from}-${to}`,
-        },
-      }
-    );
+  const filters = ['select=item_id,is_active', 'is_hidden=eq.false'];
+  if (ACTIVE_ONLY) filters.push('is_active=eq.true');
+  filters.push('order=is_active.desc,item_id.asc');
+  const query = filters.join('&');
 
-    if (!res.ok) {
-      throw new Error(`Erro ao ler items_catalog: HTTP ${res.status}`);
-    }
+  while (true) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/items_catalog?${query}`, {
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+        Range: `${from}-${from + pageSize - 1}`,
+      },
+    });
+    if (!res.ok) throw new Error(`Erro ao ler items_catalog: HTTP ${res.status}`);
 
     const rows = await res.json();
     for (const row of rows) {
-      allIds.push(row.item_id);
+      items.push({ item_id: row.item_id, is_active: Boolean(row.is_active) });
     }
-
     if (rows.length < pageSize) break;
     from += pageSize;
   }
 
-  return allIds;
+  return items;
+}
+
+function buildRequestBatches(items) {
+  const batches = [];
+  let ids = [];
+  let hasActive = false;
+
+  for (const item of items) {
+    const nextIds = [...ids, item.item_id];
+    const overLimit =
+      nextIds.length > MAX_ITEMS_PER_BATCH || buildAodpUrl(nextIds).length > MAX_AODP_URL_LENGTH;
+
+    if (ids.length > 0 && overLimit) {
+      batches.push({ ids, hasActive });
+      ids = [item.item_id];
+      hasActive = item.is_active;
+    } else {
+      ids = nextIds;
+      hasActive = hasActive || item.is_active;
+    }
+  }
+  if (ids.length > 0) batches.push({ ids, hasActive });
+  return batches;
 }
 
 async function fetchPricesBatch(itemIds) {
-  const encodedIds = encodeURIComponent(itemIds.join(','));
-  const encodedLocations = encodeURIComponent(LOCATIONS);
-  const url = `https://west.albion-online-data.com/api/v2/stats/prices/${encodedIds}.json?locations=${encodedLocations}&qualities=1,2,3,4,5`;
-
+  const url = buildAodpUrl(itemIds);
   for (let attempt = 1; attempt <= 2; attempt++) {
     const res = await fetch(url, {
-      headers: {
-        'Accept-Encoding': 'gzip',
-        'User-Agent': 'AlbionMarketFlipCollector/1.0',
-      },
+      headers: { 'Accept-Encoding': 'gzip', 'User-Agent': 'AlbionMarketFlipCollector/1.1' },
     });
-
     if (res.status === 429 && attempt === 1) {
-      console.warn('Limite temporario da API (429). Aguardando 15s...');
+      console.warn('Limite temporario da API AODP (429). Aguardando 15s...');
       await sleep(15000);
       continue;
     }
-
-    if (!res.ok) {
-      throw new Error(`Erro na API AODP: HTTP ${res.status}`);
-    }
-
+    if (!res.ok) throw new Error(`Erro na API AODP: HTTP ${res.status}`);
     return await res.json();
   }
-
   return [];
 }
 
 async function upsertPrices(rows) {
   if (rows.length === 0) return;
+  if (DRY_RUN) {
+    console.log(`[DRY-RUN] Upsert simulado de ${rows.length} registros no Supabase.`);
+    return;
+  }
 
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/upsert_market_prices`, {
     method: 'POST',
@@ -105,51 +135,69 @@ async function upsertPrices(rows) {
   }
 }
 
-async function run() {
-  const itemIds = await fetchAllItemIds();
-  console.log(`Itens carregados do catalogo: ${itemIds.length}`);
+function extractValidRows(apiData) {
+  const deduped = new Map();
+  for (const entry of apiData) {
+    const sellMin = Number(entry.sell_price_min || 0);
+    const buyMax = Number(entry.buy_price_max || 0);
+    // Regra Zero = Nulo: ignora 0 e preserva precos validos anteriores na RPC do Supabase
+    if (sellMin <= 0 && buyMax <= 0) continue;
 
-  if (itemIds.length === 0) {
-    console.log('Catalogo vazio. Execute o seed_catalog primeiro.');
-    return;
+    deduped.set(`${entry.item_id}|${entry.city}|${entry.quality}`, {
+      item_id: entry.item_id,
+      city: entry.city,
+      quality: Number(entry.quality || 1),
+      sell_price_min: sellMin,
+      sell_price_min_date: sellMin > 0 ? toUtcIso(entry.sell_price_min_date) : null,
+      buy_price_max: buyMax,
+      buy_price_max_date: buyMax > 0 ? toUtcIso(entry.buy_price_max_date) : null,
+    });
   }
+  return Array.from(deduped.values());
+}
 
-  const batchSize = 150;
+async function run() {
+  const startedAt = Date.now();
+  console.log(
+    `Iniciando coletor SilverMaker — Modo: ${ACTIVE_ONLY ? 'ACTIVE-ONLY' : 'COMPLETO'}${DRY_RUN ? ' [DRY-RUN]' : ''}`
+  );
+
+  const catalogItems = await fetchCatalogItems();
+  const activeTotal = catalogItems.filter((item) => item.is_active).length;
+  console.log(`Itens carregados: ${catalogItems.length} (ativos prioritarios: ${activeTotal})`);
+  if (catalogItems.length === 0) return;
+
+  const batches = buildRequestBatches(catalogItems);
+  const pendingBuffer = new Map();
   let updatedCount = 0;
 
-  for (let i = 0; i < itemIds.length; i += batchSize) {
-    const batch = itemIds.slice(i, i + batchSize);
-    const apiData = await fetchPricesBatch(batch);
+  const flushBuffer = async (reason) => {
+    if (pendingBuffer.size === 0) return;
+    const rows = Array.from(pendingBuffer.values());
+    pendingBuffer.clear();
+    await upsertPrices(rows);
+    updatedCount += rows.length;
+    console.log(`Flush Supabase (${reason}): ${rows.length} registros gravados.`);
+  };
 
-    const deduped = new Map();
-    for (const entry of apiData) {
-      const sellMin = Number(entry.sell_price_min || 0);
-      const buyMax = Number(entry.buy_price_max || 0);
-      if (sellMin <= 0 && buyMax <= 0) continue;
-
-      const key = `${entry.item_id}|${entry.city}|${entry.quality}`;
-      deduped.set(key, {
-        item_id: entry.item_id,
-        city: entry.city,
-        quality: Number(entry.quality || 1),
-        sell_price_min: sellMin,
-        sell_price_min_date: sellMin > 0 ? toUtcIso(entry.sell_price_min_date) : null,
-        buy_price_max: buyMax,
-        buy_price_max_date: buyMax > 0 ? toUtcIso(entry.buy_price_max_date) : null,
-      });
+  for (let idx = 0; idx < batches.length; idx++) {
+    const { ids, hasActive } = batches[idx];
+    const validRows = extractValidRows(await fetchPricesBatch(ids));
+    for (const row of validRows) {
+      pendingBuffer.set(`${row.item_id}|${row.city}|${row.quality}`, row);
     }
 
-    const validRows = Array.from(deduped.values());
-    await upsertPrices(validRows);
-    updatedCount += validRows.length;
+    const nextHasActive = idx + 1 < batches.length ? batches[idx + 1].hasActive : false;
+    console.log(`Lote ${idx + 1}/${batches.length} (${ids.length} itens) -> ${validRows.length} validos`);
 
-    console.log(
-      `Lote ${Math.floor(i / batchSize) + 1}/${Math.ceil(itemIds.length / batchSize)} concluido (${validRows.length} registros validos)`
-    );
-    await sleep(1100);
+    if (hasActive && !nextHasActive) await flushBuffer('prioridade itens ativos');
+    else if (pendingBuffer.size >= UPSERT_FLUSH_THRESHOLD) await flushBuffer('lote agrupado');
+
+    if (idx + 1 < batches.length) await sleep(BATCH_DELAY_MS);
   }
 
-  console.log(`Coleta finalizada! Total de registros enviados: ${updatedCount}`);
+  await flushBuffer('lote final');
+  console.log(`Coleta finalizada em ${((Date.now() - startedAt) / 1000).toFixed(1)}s! Total: ${updatedCount}`);
 }
 
 run().catch((err) => {
