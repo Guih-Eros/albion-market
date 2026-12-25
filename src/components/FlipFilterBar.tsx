@@ -14,9 +14,11 @@ import {
 export interface FlipFilterBarProps {
   filters: FlipFilterState;
   isLoading: boolean;
+  isPro: boolean;
   onChange: (patch: Partial<FlipFilterState>) => void;
   onReset: () => void;
   onRefresh: () => void;
+  onOpenPricing: () => void;
 }
 
 const TIERS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
@@ -40,14 +42,17 @@ const MAX_AGE_OPTIONS = [
 
 const FIELD_CLS =
   'mt-1 h-9 w-full rounded-md border border-[#1F2937] bg-[#0B0F19] px-2.5 text-xs text-[#F8FAFC] focus:border-[#F59E0B] focus:outline-none';
-const LABEL_CLS = 'block text-[11px] font-medium text-[#94A3B8]';
+const LABEL_CLS = 'flex items-center justify-between text-[11px] font-medium text-[#94A3B8]';
 const ROUTE_LABEL_CLS = 'block text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]';
 
 function parseQualityValue(raw: string): Pick<FlipFilterState, 'quality' | 'excludeHighQuality'> {
   if (raw === 'q1-3') return { quality: 'q1-3', excludeHighQuality: true };
   if (raw === 'all') return { quality: 'all', excludeHighQuality: false };
-  const num = Number(raw) as QualityFilterOption;
-  return { quality: num, excludeHighQuality: false };
+  return { quality: Number(raw) as QualityFilterOption, excludeHighQuality: false };
+}
+
+function ProTag() {
+  return <span className="rounded bg-[#F59E0B]/15 px-1 py-0.5 text-[9px] font-bold text-[#F59E0B]">PRO</span>;
 }
 
 function SideToggle({ value, directLabel, orderLabel, onSelect }: {
@@ -75,11 +80,12 @@ function SideToggle({ value, directLabel, orderLabel, onSelect }: {
 }
 
 /**
- * Barra de filtros de rota (`Origem` / `Destino`), refino rápido e proteção Anti-Outlier.
+ * Barra de filtros de rota (`Origem` / `Destino`), filtros básicos (Free) e avançados (PRO).
  */
-export function FlipFilterBar({ filters, isLoading, onChange, onReset, onRefresh }: FlipFilterBarProps) {
+export function FlipFilterBar({ filters, isLoading, isPro, onChange, onReset, onRefresh, onOpenPricing }: FlipFilterBarProps) {
   const qualityValue = filters.excludeHighQuality && filters.quality === 'all' ? 'q1-3' : String(filters.quality);
   const maxMarginValue = filters.maxMarginPercent === null ? 'none' : String(filters.maxMarginPercent);
+  const guardPro = (patch: Partial<FlipFilterState>) => (isPro ? onChange(patch) : onOpenPricing());
 
   return (
     <section aria-label="Filtros de rota e arbitragem" className="sm-surface-card space-y-4 p-5">
@@ -113,8 +119,8 @@ export function FlipFilterBar({ filters, isLoading, onChange, onReset, onRefresh
             id="btn-toggle-anti-outlier"
             type="button"
             aria-pressed={filters.antiOutlierEnabled}
-            onClick={() => onChange({ antiOutlierEnabled: !filters.antiOutlierEnabled })}
-            title="Bloqueia preços acima de 3x da mediana das cidades reais e distorções Q4/Q5 > 2.5x da base Q1–Q3"
+            onClick={() => guardPro({ antiOutlierEnabled: !filters.antiOutlierEnabled })}
+            title={isPro ? 'Alternar proteção Anti-Outlier' : 'Configuração Anti-Outlier exclusiva do plano PRO'}
             className={`inline-flex h-9 items-center gap-2 rounded-md border px-3 text-xs font-semibold transition-colors ${
               filters.antiOutlierEnabled
                 ? 'border-[#10B981]/50 bg-[#10B981]/15 text-[#10B981] hover:bg-[#10B981]/25'
@@ -123,6 +129,7 @@ export function FlipFilterBar({ filters, isLoading, onChange, onReset, onRefresh
           >
             <span className={`h-2 w-2 rounded-full ${filters.antiOutlierEnabled ? 'bg-[#10B981]' : 'bg-[#94A3B8]/50'}`} />
             <span>{filters.antiOutlierEnabled ? 'Anti-Outlier: Ativo' : 'Anti-Outlier: Off'}</span>
+            {!isPro && <ProTag />}
           </button>
 
           <button id="btn-refresh-prices" type="button" onClick={onRefresh} disabled={isLoading} title="Atualizar cotações" className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-[#1F2937] bg-[#0B0F19] px-3 text-xs font-medium text-[#F8FAFC] transition-colors hover:bg-[#1E293B] disabled:opacity-50">
@@ -137,43 +144,43 @@ export function FlipFilterBar({ filters, isLoading, onChange, onReset, onRefresh
 
       <div className="grid grid-cols-12 items-end gap-3">
         <div className="col-span-3">
-          <label htmlFor="input-flip-search" className={LABEL_CLS}>Buscar Item</label>
+          <label htmlFor="input-flip-search" className={LABEL_CLS}><span>Buscar Item</span></label>
           <input id="input-flip-search" type="text" value={filters.search} onChange={(e) => onChange({ search: e.target.value })} placeholder="Ex.: Capuz de Clérigo, Cleric Cowl..." className={`${FIELD_CLS} placeholder-[#94A3B8]/60`} />
         </div>
         <div className="col-span-1">
-          <label htmlFor="select-tier" className={LABEL_CLS}>Tier</label>
+          <label htmlFor="select-tier" className={LABEL_CLS}><span>Tier</span></label>
           <select id="select-tier" value={String(filters.tier)} onChange={(e) => onChange({ tier: e.target.value === 'all' ? 'all' : Number(e.target.value) })} className={FIELD_CLS}>
             <option value="all">Todos</option>
             {TIERS.map((t) => <option key={t} value={t}>T{t}</option>)}
           </select>
         </div>
         <div className="col-span-1">
-          <label htmlFor="select-enchantment" className={LABEL_CLS}>Encant.</label>
-          <select id="select-enchantment" value={String(filters.enchantment)} onChange={(e) => onChange({ enchantment: e.target.value === 'all' ? 'all' : Number(e.target.value) })} className={FIELD_CLS}>
+          <label htmlFor="select-enchantment" className={LABEL_CLS}><span>Encant.</span>{!isPro && <ProTag />}</label>
+          <select id="select-enchantment" value={String(filters.enchantment)} onChange={(e) => guardPro({ enchantment: e.target.value === 'all' ? 'all' : Number(e.target.value) })} className={FIELD_CLS}>
             <option value="all">Todos</option>
             {ENCHANTS.map((enc) => <option key={enc} value={enc}>.{enc}</option>)}
           </select>
         </div>
         <div className="col-span-3">
-          <label htmlFor="select-quality" className={LABEL_CLS}>Qualidade</label>
-          <select id="select-quality" value={qualityValue} onChange={(e) => onChange(parseQualityValue(e.target.value))} className={FIELD_CLS}>
+          <label htmlFor="select-quality" className={LABEL_CLS}><span>Qualidade</span>{!isPro && <ProTag />}</label>
+          <select id="select-quality" value={qualityValue} onChange={(e) => guardPro(parseQualityValue(e.target.value))} className={FIELD_CLS}>
             <option value="q1-3">Q1–Q3 (Sem Excelente/Obra-prima)</option>
             <option value="all">Todas (1–5)</option>
             {QUALITIES.map((q) => <option key={q} value={q}>{q} • {QUALITY_LABELS[q]}</option>)}
           </select>
         </div>
         <div className="col-span-1">
-          <label htmlFor="input-min-margin" className={LABEL_CLS}>Margem Mín %</label>
+          <label htmlFor="input-min-margin" className={LABEL_CLS}><span>Margem Mín %</span></label>
           <input id="input-min-margin" type="number" min={0} step={1} value={filters.minMargin} onChange={(e) => onChange({ minMargin: Math.max(0, Number(e.target.value) || 0) })} className={`${FIELD_CLS} tabular-nums`} />
         </div>
         <div className="col-span-1">
-          <label htmlFor="select-max-margin" className={LABEL_CLS}>Margem Máx %</label>
-          <select id="select-max-margin" value={maxMarginValue} onChange={(e) => onChange({ maxMarginPercent: e.target.value === 'none' ? null : Number(e.target.value) })} className={`${FIELD_CLS} tabular-nums`}>
+          <label htmlFor="select-max-margin" className={LABEL_CLS}><span>Máx %</span>{!isPro && <ProTag />}</label>
+          <select id="select-max-margin" value={maxMarginValue} onChange={(e) => guardPro({ maxMarginPercent: e.target.value === 'none' ? null : Number(e.target.value) })} className={`${FIELD_CLS} tabular-nums`}>
             {MAX_MARGIN_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
           </select>
         </div>
         <div className="col-span-2">
-          <label htmlFor="select-max-age" className={LABEL_CLS}>Idade Máx. Preço</label>
+          <label htmlFor="select-max-age" className={LABEL_CLS}><span>Idade Máx. Preço</span></label>
           <select id="select-max-age" value={String(filters.maxAgeHours)} onChange={(e) => onChange({ maxAgeHours: e.target.value === 'all' ? 'all' : Number(e.target.value) })} className={FIELD_CLS}>
             {MAX_AGE_OPTIONS.map((opt) => <option key={String(opt.value)} value={String(opt.value)}>{opt.label}</option>)}
           </select>

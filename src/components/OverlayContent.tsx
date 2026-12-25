@@ -3,29 +3,21 @@
 import { useState } from 'react';
 import { CopyItemButton } from '@/components/CopyItemButton';
 import { OverlayConfigDrawer } from '@/components/OverlayConfigDrawer';
-import {
-  formatMarginPercent,
-  formatProfitSilver,
-  formatRelativeTime,
-  formatSilver,
-} from '@/lib/formatters';
-import type {
-  FlipFilterState,
-  FlipOpportunity,
-  QuoteAlertLevel,
-} from '@/types/market';
+import { formatMarginPercent, formatProfitSilver, formatRelativeTime, formatSilver } from '@/lib/formatters';
+import { getPlanLimits } from '@/types/auth';
+import type { FlipFilterState, FlipOpportunity, QuoteAlertLevel } from '@/types/market';
 
 export interface OverlayContentProps {
   filters: FlipFilterState;
   opportunities: FlipOpportunity[];
   isLoading?: boolean;
   isPopupFallback: boolean;
+  isPro: boolean;
   onChangeFilters: (patch: Partial<FlipFilterState>) => void;
   onResetFilters: () => void;
   onRefresh?: () => void;
+  onOpenPricing: () => void;
 }
-
-const OVERLAY_MAX_ITEMS = 40;
 
 const AGE_STYLES: Record<QuoteAlertLevel, { dot: string; text: string }> = {
   fresh: { dot: 'bg-[#10B981]', text: 'text-[#94A3B8]' },
@@ -47,23 +39,27 @@ function ConfigSlidersIcon() {
 }
 
 /**
- * Interface interna da janela flutuante (`460x640`), renderizando apenas as top 40
- * oportunidades filtradas para manter o overlay ultra leve sobre o Albion Online.
+ * Interface interna da janela flutuante (`460x640`):
+ * - `free`: até 5 itens e sem abinha de configurações ao vivo.
+ * - `pro`: até 40 itens e abinha `OverlayConfigDrawer` liberada.
  */
 export function OverlayContent({
   filters,
   opportunities,
   isLoading = false,
   isPopupFallback,
+  isPro,
   onChangeFilters,
   onResetFilters,
   onRefresh,
+  onOpenPricing,
 }: OverlayContentProps) {
   const [isConfigOpen, setIsConfigOpen] = useState(false);
+  const limits = getPlanLimits(isPro);
 
   const buyModeLabel = filters.buySide === 'direct' ? 'Compra Direta' : 'Ordem de Compra';
   const sellModeLabel = filters.sellSide === 'direct' ? 'Venda Direta' : 'Ordem de Venda';
-  const visibleOpportunities = opportunities.slice(0, OVERLAY_MAX_ITEMS);
+  const visibleOpportunities = opportunities.slice(0, limits.maxOverlayOffers);
   const hiddenOverflowCount = Math.max(0, opportunities.length - visibleOpportunities.length);
 
   return (
@@ -71,39 +67,37 @@ export function OverlayContent({
       <header className="shrink-0 border-b border-[#1F2937] bg-[#111827] px-3.5 py-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-extrabold tracking-tight text-[#F8FAFC]">
-              SILVER<span className="text-[#F59E0B]">MAKER</span>
-            </span>
+            <span className="text-xs font-extrabold tracking-tight text-[#F8FAFC]">SILVER<span className="text-[#F59E0B]">MAKER</span></span>
             <span className="rounded border border-[#10B981]/35 bg-[#10B981]/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#10B981] tabular-nums">
-              {formatSilver(opportunities.length)} flips
+              {formatSilver(visibleOpportunities.length)}/{formatSilver(opportunities.length)}
             </span>
           </div>
 
           <div className="flex items-center gap-1.5">
             {onRefresh && (
-              <button
-                type="button"
-                onClick={onRefresh}
-                disabled={isLoading}
-                title="Atualizar cotações"
-                className="inline-flex h-7 w-7 items-center justify-center rounded border border-[#1F2937] bg-[#0B0F19] text-xs text-[#94A3B8] transition-colors hover:bg-[#1E293B] hover:text-[#F8FAFC] disabled:opacity-40"
-              >
+              <button type="button" onClick={onRefresh} disabled={isLoading} title="Atualizar cotações" className="inline-flex h-7 w-7 items-center justify-center rounded border border-[#1F2937] bg-[#0B0F19] text-xs text-[#94A3B8] hover:bg-[#1E293B] hover:text-[#F8FAFC] disabled:opacity-40">
                 {isLoading ? '…' : '↻'}
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => setIsConfigOpen((prev) => !prev)}
-              aria-expanded={isConfigOpen}
-              className={`inline-flex h-7 items-center gap-1.5 rounded border px-2.5 text-[11px] font-semibold transition-colors ${
-                isConfigOpen
-                  ? 'border-[#F59E0B] bg-[#F59E0B]/15 text-[#F59E0B]'
-                  : 'border-[#1F2937] bg-[#0B0F19] text-[#F8FAFC] hover:border-[#F59E0B]/50 hover:bg-[#1E293B]'
-              }`}
-            >
-              <ConfigSlidersIcon />
-              <span>Config</span>
-            </button>
+            {limits.canUseOverlayConfig ? (
+              <button
+                type="button"
+                onClick={() => setIsConfigOpen((prev) => !prev)}
+                aria-expanded={isConfigOpen}
+                className={`inline-flex h-7 items-center gap-1.5 rounded border px-2.5 text-[11px] font-semibold transition-colors ${
+                  isConfigOpen
+                    ? 'border-[#F59E0B] bg-[#F59E0B]/15 text-[#F59E0B]'
+                    : 'border-[#1F2937] bg-[#0B0F19] text-[#F8FAFC] hover:border-[#F59E0B]/50 hover:bg-[#1E293B]'
+                }`}
+              >
+                <ConfigSlidersIcon />
+                <span>Config</span>
+              </button>
+            ) : (
+              <button type="button" onClick={onOpenPricing} title="Configurações ao vivo no Overlay disponíveis no plano PRO" className="inline-flex h-7 items-center gap-1 rounded border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-2 text-[10px] font-bold text-[#F59E0B] hover:bg-[#F59E0B]/25">
+                <span>PRO • Top 5</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -119,14 +113,8 @@ export function OverlayContent({
         )}
       </header>
 
-      {isConfigOpen && (
-        <OverlayConfigDrawer
-          filters={filters}
-          isLoading={isLoading}
-          onChange={onChangeFilters}
-          onReset={onResetFilters}
-          onClose={() => setIsConfigOpen(false)}
-        />
+      {limits.canUseOverlayConfig && isConfigOpen && (
+        <OverlayConfigDrawer filters={filters} isLoading={isLoading} onChange={onChangeFilters} onReset={onResetFilters} onClose={() => setIsConfigOpen(false)} />
       )}
 
       <div className="flex-1 divide-y divide-[#1F2937] overflow-y-auto">
@@ -135,11 +123,7 @@ export function OverlayContent({
         ) : opportunities.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-6 py-10 text-center">
             <p className="text-xs font-semibold text-[#F8FAFC]">Nenhuma oferta lucrativa para os filtros escolhidos</p>
-            <p className="mt-1 text-[11px] text-[#94A3B8]">Ajuste a rota, margem máxima/mínima ou o filtro Anti-Outlier.</p>
-            <button type="button" onClick={() => setIsConfigOpen(true)} className="mt-3.5 inline-flex items-center gap-1.5 rounded border border-[#F59E0B]/60 bg-[#111827] px-3 py-1.5 text-xs font-semibold text-[#F59E0B] hover:bg-[#1E293B]">
-              <ConfigSlidersIcon />
-              <span>Abrir Config</span>
-            </button>
+            <p className="mt-1 text-[11px] text-[#94A3B8]">Ajuste a rota na janela principal{limits.canUseOverlayConfig ? ' ou abra a abinha Config.' : '.'}</p>
           </div>
         ) : (
           <>
@@ -149,13 +133,9 @@ export function OverlayContent({
               return (
                 <article key={opp.id} className="px-3.5 py-2.5 transition-colors hover:bg-[#1E293B]/70">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <CopyItemButton itemName={opp.name_pt} itemId={opp.item_id} enchantment={opp.enchantment} tier={opp.tier} quality={opp.quality} />
-                    </div>
+                    <div className="min-w-0 flex-1"><CopyItemButton itemName={opp.name_pt} itemId={opp.item_id} enchantment={opp.enchantment} tier={opp.tier} quality={opp.quality} /></div>
                     <div className="shrink-0 text-right font-mono tabular-nums">
-                      <span className="inline-block rounded border border-[#10B981]/30 bg-[#10B981]/10 px-2 py-0.5 text-xs font-bold text-[#10B981]">
-                        {formatMarginPercent(opp.profit_margin)}
-                      </span>
+                      <span className="inline-block rounded border border-[#10B981]/30 bg-[#10B981]/10 px-2 py-0.5 text-xs font-bold text-[#10B981]">{formatMarginPercent(opp.profit_margin)}</span>
                       <div className="mt-1 text-[11px] font-semibold text-[#10B981]">{formatProfitSilver(opp.profit)}</div>
                     </div>
                   </div>
@@ -172,12 +152,14 @@ export function OverlayContent({
                 </article>
               );
             })}
-            {hiddenOverflowCount > 0 && (
-              <div className="bg-[#111827] px-3.5 py-2.5 text-center text-[11px] text-[#94A3B8] tabular-nums">
-                Exibindo o <strong className="text-[#F8FAFC]">top {OVERLAY_MAX_ITEMS}</strong> de{' '}
-                <strong className="text-[#F8FAFC]">{formatSilver(opportunities.length)}</strong> ofertas (+{formatSilver(hiddenOverflowCount)} na tabela principal).
+            {!isPro ? (
+              <div className="space-y-2 bg-[#111827] px-3.5 py-3 text-center text-[11px]">
+                <p className="text-[#94A3B8] tabular-nums">Overlay Grátis limitado a <strong className="text-[#F8FAFC]">5 itens</strong> sem Config ao vivo{hiddenOverflowCount > 0 && ` (+${formatSilver(hiddenOverflowCount)} ocultos)`}.</p>
+                <button type="button" onClick={onOpenPricing} className="rounded bg-[#F59E0B] px-3 py-1 font-bold text-[#0B0F19] hover:opacity-90">Desbloquear Overlay PRO</button>
               </div>
-            )}
+            ) : hiddenOverflowCount > 0 ? (
+              <div className="bg-[#111827] px-3.5 py-2.5 text-center text-[11px] text-[#94A3B8] tabular-nums">Exibindo o <strong className="text-[#F8FAFC]">top {limits.maxOverlayOffers}</strong> de <strong className="text-[#F8FAFC]">{formatSilver(opportunities.length)}</strong> ofertas.</div>
+            ) : null}
           </>
         )}
       </div>

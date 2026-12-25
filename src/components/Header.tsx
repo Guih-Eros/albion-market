@@ -3,11 +3,19 @@
 
 import type { ReactNode } from 'react';
 import { formatSilver } from '@/lib/formatters';
+import type { AuthModalTab } from '@/types/auth';
 
 export interface HeaderProps {
   activeItemCount: number;
   onOpenItemManager: () => void;
   overlaySlot: ReactNode;
+  isAuthenticated: boolean;
+  isPro: boolean;
+  authLoading?: boolean;
+  userDisplayName: string | null;
+  onOpenAuth: (tab: AuthModalTab) => void;
+  onOpenPricing: () => void;
+  onSignOut: () => void;
   bannerImageSrc?: string;
   bannerImageAlt?: string;
 }
@@ -26,7 +34,7 @@ function HeaderBannerSlot({
     <div
       id="silvermaker-header-banner"
       aria-label="Espaço reservado para banner"
-      className="flex-1 max-w-2xl mx-8 h-24 rounded-xl border border-dashed border-[#1F2937] bg-[#0B0F19]/60 flex items-center justify-center text-xs text-[#94A3B8] overflow-hidden"
+      className="mx-6 flex h-24 max-w-xl flex-1 items-center justify-center overflow-hidden rounded-xl border border-dashed border-[#1F2937] bg-[#0B0F19]/60 text-xs text-[#94A3B8]"
     >
       {imageSrc ? (
         <img
@@ -49,15 +57,19 @@ function HeaderBannerSlot({
 }
 
 /**
- * Cabeçalho fixo desktop de altura dobrada (min-h-[132px]) exibindo:
- * - Marca à esquerda (logo + SILVER / MAKER em duas linhas + badge verde Servidor Americas)
- * - Slot de banner central
- * - Ações de gerenciamento e overlay à direita
+ * Cabeçalho fixo desktop (min-h-[132px]) com marca, banner central, ferramentas e conta Free/PRO.
  */
 export function Header({
   activeItemCount,
   onOpenItemManager,
   overlaySlot,
+  isAuthenticated,
+  isPro,
+  authLoading = false,
+  userDisplayName,
+  onOpenAuth,
+  onOpenPricing,
+  onSignOut,
   bannerImageSrc,
   bannerImageAlt,
 }: HeaderProps) {
@@ -72,23 +84,9 @@ export function Header({
             aria-hidden="true"
             className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-[#1F2937] bg-[#0B0F19] text-[#F59E0B]"
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              className="h-8 w-8"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M12 3L4 9l8 12 8-12-8-6z"
-              />
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M4 9h16M12 3v18"
-              />
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-8 w-8">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 3L4 9l8 12 8-12-8-6z" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4 9h16M12 3v18" />
             </svg>
           </div>
 
@@ -109,20 +107,88 @@ export function Header({
 
       <HeaderBannerSlot imageSrc={bannerImageSrc} imageAlt={bannerImageAlt} />
 
-      <div className="flex shrink-0 items-center justify-end gap-3">
+      <div className="flex shrink-0 items-center justify-end gap-2.5">
         <button
           id="btn-manage-active-items"
           type="button"
-          onClick={onOpenItemManager}
-          className="inline-flex h-10 items-center gap-2 rounded-md border border-[#F59E0B]/50 bg-[#0B0F19] px-4 text-xs font-semibold text-[#F59E0B] transition-colors hover:bg-[#1E293B]"
+          onClick={isPro ? onOpenItemManager : onOpenPricing}
+          title={isPro ? 'Gerenciar catálogo de itens ativos' : 'Recurso exclusivo do plano PRO'}
+          className="inline-flex h-10 items-center gap-2 rounded-md border border-[#F59E0B]/50 bg-[#0B0F19] px-3.5 text-xs font-semibold text-[#F59E0B] transition-colors hover:bg-[#1E293B]"
         >
           <span>Gerenciar Itens Ativos</span>
           <span className="rounded bg-[#F59E0B]/15 px-1.5 py-0.5 font-mono text-[11px] tabular-nums">
             {formatSilver(activeItemCount)}
           </span>
+          {!isPro && (
+            <span className="rounded border border-[#F59E0B]/40 bg-[#F59E0B]/20 px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#F59E0B]">
+              PRO
+            </span>
+          )}
         </button>
 
         {overlaySlot}
+
+        <div aria-hidden="true" className="mx-1 h-8 w-px bg-[#1F2937]" />
+
+        {authLoading ? (
+          <div className="h-10 w-36 animate-pulse rounded-md border border-[#1F2937] bg-[#0B0F19]" />
+        ) : !isAuthenticated ? (
+          <div className="flex items-center gap-2">
+            <button
+              id="btn-header-login"
+              type="button"
+              onClick={() => onOpenAuth('login')}
+              className="inline-flex h-10 items-center rounded-md border border-[#1F2937] bg-[#0B0F19] px-3.5 text-xs font-semibold text-[#F8FAFC] transition-colors hover:bg-[#1E293B]"
+            >
+              Entrar
+            </button>
+            <button
+              id="btn-header-signup"
+              type="button"
+              onClick={() => onOpenAuth('signup')}
+              className="inline-flex h-10 items-center rounded-md bg-[#F59E0B] px-3.5 text-xs font-bold text-[#0B0F19] transition-opacity hover:opacity-90"
+            >
+              Criar Conta
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <div className="flex h-10 items-center gap-2 rounded-md border border-[#1F2937] bg-[#0B0F19] px-3 text-xs">
+              <span className="max-w-[136px] truncate font-medium text-[#F8FAFC]">
+                {userDisplayName ?? 'Conta'}
+              </span>
+              <span
+                className={`rounded px-1.5 py-0.5 text-[10px] font-extrabold tracking-wide ${
+                  isPro
+                    ? 'border border-[#F59E0B]/50 bg-[#F59E0B]/20 text-[#F59E0B]'
+                    : 'border border-[#1F2937] bg-[#111827] text-[#94A3B8]'
+                }`}
+              >
+                {isPro ? 'PRO' : 'GRÁTIS'}
+              </span>
+            </div>
+
+            {!isPro && (
+              <button
+                id="btn-header-upgrade-pro"
+                type="button"
+                onClick={onOpenPricing}
+                className="inline-flex h-10 items-center rounded-md bg-[#F59E0B] px-3 text-xs font-bold text-[#0B0F19] transition-opacity hover:opacity-90"
+              >
+                Seja PRO
+              </button>
+            )}
+
+            <button
+              id="btn-header-signout"
+              type="button"
+              onClick={onSignOut}
+              className="inline-flex h-10 items-center rounded-md border border-[#1F2937] bg-[#0B0F19] px-3 text-xs font-medium text-[#94A3B8] transition-colors hover:bg-[#1E293B] hover:text-[#F8FAFC]"
+            >
+              Sair
+            </button>
+          </div>
+        )}
       </div>
     </header>
   );

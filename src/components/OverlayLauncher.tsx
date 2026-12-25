@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { OverlayContent } from '@/components/OverlayContent';
 import { formatSilver } from '@/lib/formatters';
+import { getPlanLimits } from '@/types/auth';
 import type { FlipFilterState, FlipOpportunity } from '@/types/market';
 
 interface DocumentPictureInPictureApi {
@@ -16,9 +17,11 @@ export interface OverlayLauncherProps {
   filters: FlipFilterState;
   opportunities: FlipOpportunity[];
   isLoading?: boolean;
+  isPro: boolean;
   onChangeFilters: (patch: Partial<FlipFilterState>) => void;
   onResetFilters: () => void;
   onRefresh?: () => void;
+  onOpenPricing: () => void;
 }
 
 /**
@@ -56,19 +59,23 @@ function clonePageStyles(targetDoc: Document) {
 
 /**
  * Gerenciador da janela flutuante (`460x640`) Always-on-Top via Document Picture-in-Picture API
- * com fallback automático via `window.open` + `createPortal` sincronizado em tempo real.
+ * com diferenciação automática de limites entre Conta Gratuita (top 5, sem Config) e PRO (top 40 + Config).
  */
 export function OverlayLauncher({
   filters,
   opportunities,
   isLoading = false,
+  isPro,
   onChangeFilters,
   onResetFilters,
   onRefresh,
+  onOpenPricing,
 }: OverlayLauncherProps) {
   const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null);
   const [isPopupFallback, setIsPopupFallback] = useState(false);
   const overlayWinRef = useRef<Window | null>(null);
+  const planLimits = getPlanLimits(isPro);
+  const overlayCount = Math.min(opportunities.length, planLimits.maxOverlayOffers);
 
   useEffect(() => {
     return () => {
@@ -140,7 +147,7 @@ export function OverlayLauncher({
       >
         <span>{portalRoot ? 'Fechar Overlay' : 'Abrir Overlay'}</span>
         <span className="font-mono text-[11px] text-[#10B981] tabular-nums">
-          ({formatSilver(opportunities.length)})
+          ({formatSilver(overlayCount)})
         </span>
       </button>
 
@@ -151,9 +158,14 @@ export function OverlayLauncher({
             opportunities={opportunities}
             isLoading={isLoading}
             isPopupFallback={isPopupFallback}
+            isPro={isPro}
             onChangeFilters={onChangeFilters}
             onResetFilters={onResetFilters}
             onRefresh={onRefresh}
+            onOpenPricing={() => {
+              window.focus();
+              onOpenPricing();
+            }}
           />,
           portalRoot
         )}

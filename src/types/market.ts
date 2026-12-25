@@ -157,6 +157,8 @@ export interface CatalogCountSummary {
   errorMessage: string | null;
 }
 
+import type { UserProfile } from '@/types/auth';
+
 /** Tipagem completa do schema `public` compatível com `@supabase/supabase-js` v2. */
 export type PublicDatabase = {
   public: {
@@ -175,6 +177,12 @@ export type PublicDatabase = {
           Pick<MarketPrice, 'item_id' | 'city' | 'quality'> &
           Record<string, unknown>;
         Update: Partial<MarketPrice> & Record<string, unknown>;
+        Relationships: [];
+      };
+      profiles: {
+        Row: UserProfile & Record<string, unknown>;
+        Insert: Partial<UserProfile> & Pick<UserProfile, 'id' | 'email'> & Record<string, unknown>;
+        Update: Partial<UserProfile> & Record<string, unknown>;
         Relationships: [];
       };
     };

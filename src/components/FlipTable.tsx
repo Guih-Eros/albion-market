@@ -4,6 +4,7 @@ import { useMemo, useState, useSyncExternalStore, type DragEvent, type ReactNode
 import { CopyItemButton } from '@/components/CopyItemButton';
 import { TablePagination } from '@/components/TablePagination';
 import { formatMarginPercent, formatProfitSilver, formatRelativeTime, formatSilver } from '@/lib/formatters';
+import { FREE_PLAN_LIMITS, type AuthModalTab } from '@/types/auth';
 import type { FlipOpportunity, FlipPageSize, QuoteAlertLevel } from '@/types/market';
 
 export type FlipColumnId = 'item' | 'buy' | 'margin' | 'sell' | 'profit';
@@ -14,12 +15,17 @@ export interface FlipTableProps {
   activeItemCount: number;
   isLoading: boolean;
   resetToken: string;
+  isPro: boolean;
+  isAuthenticated: boolean;
   onOpenItemManager: () => void;
+  onOpenAuth: (tab: AuthModalTab) => void;
+  onOpenPricing: () => void;
 }
 
 const DEFAULT_COLUMNS: FlipColumnId[] = ['item', 'buy', 'margin', 'sell', 'profit'];
 const DEFAULT_COLUMNS_JSON = JSON.stringify(DEFAULT_COLUMNS);
 const STORAGE_KEY = 'silvermaker:flip-columns:v1';
+const FREE_LIMIT = FREE_PLAN_LIMITS.maxTableOffers ?? 15;
 const COLUMN_LABELS: Record<FlipColumnId, string> = { item: 'Item', buy: 'Compra', margin: 'Margem', sell: 'Venda', profit: 'Lucro' };
 const AGE_COLORS: Record<QuoteAlertLevel, { dot: string; text: string }> = {
   fresh: { dot: 'bg-[#10B981]', text: 'text-[#94A3B8]' },
@@ -53,7 +59,6 @@ function persistColumns(next: FlipColumnId[]) {
   try { window.localStorage.setItem(STORAGE_KEY, serialized); } catch { /* noop */ }
   columnListeners.forEach((cb) => cb());
 }
-
 function compareRows(a: FlipOpportunity, b: FlipOpportunity, key: FlipColumnId): number {
   if (key === 'item') return a.name_pt.localeCompare(b.name_pt, 'pt-BR') || a.tier - b.tier || a.enchantment - b.enchantment || a.quality - b.quality;
   if (key === 'buy') return a.buy_price - b.buy_price;
@@ -61,11 +66,8 @@ function compareRows(a: FlipOpportunity, b: FlipOpportunity, key: FlipColumnId):
   if (key === 'sell') return a.sell_price - b.sell_price;
   return a.profit - b.profit || a.profit_margin - b.profit_margin;
 }
-
 function renderCell(col: FlipColumnId, opp: FlipOpportunity): ReactNode {
-  if (col === 'item') {
-    return <td key={col} className="px-5 py-3 text-left"><CopyItemButton itemName={opp.name_pt} itemId={opp.item_id} tier={opp.tier} enchantment={opp.enchantment} quality={opp.quality} /></td>;
-  }
+  if (col === 'item') return <td key={col} className="px-5 py-3 text-left"><CopyItemButton itemName={opp.name_pt} itemId={opp.item_id} tier={opp.tier} enchantment={opp.enchantment} quality={opp.quality} /></td>;
   if (col === 'buy' || col === 'sell') {
     const isBuy = col === 'buy';
     const age = AGE_COLORS[isBuy ? opp.buy_alert_level : opp.sell_alert_level];
@@ -76,13 +78,11 @@ function renderCell(col: FlipColumnId, opp: FlipOpportunity): ReactNode {
       </td>
     );
   }
-  if (col === 'margin') {
-    return <td key={col} className="px-4 py-3 text-center tabular-nums"><span className="inline-block rounded border border-[#10B981]/30 bg-[#10B981]/10 px-2.5 py-1 font-mono text-sm font-bold text-[#10B981]">{formatMarginPercent(opp.profit_margin)}</span></td>;
-  }
+  if (col === 'margin') return <td key={col} className="px-4 py-3 text-center tabular-nums"><span className="inline-block rounded border border-[#10B981]/30 bg-[#10B981]/10 px-2.5 py-1 font-mono text-sm font-bold text-[#10B981]">{formatMarginPercent(opp.profit_margin)}</span></td>;
   return <td key={col} className="px-4 py-3 text-center font-mono text-sm font-bold text-[#10B981] tabular-nums">{formatProfitSilver(opp.profit)}</td>;
 }
 
-export function FlipTable({ opportunities, activeItemCount, isLoading, resetToken, onOpenItemManager }: FlipTableProps) {
+export function FlipTable({ opportunities, activeItemCount, isLoading, resetToken, isPro, isAuthenticated, onOpenItemManager, onOpenAuth, onOpenPricing }: FlipTableProps) {
   const columnsRaw = useSyncExternalStore(subscribeColumns, getColumnsSnapshot, () => DEFAULT_COLUMNS_JSON);
   const columnOrder = useMemo(() => parseColumns(columnsRaw), [columnsRaw]);
   const [sortKey, setSortKey] = useState<FlipColumnId>('margin');
@@ -101,16 +101,10 @@ export function FlipTable({ opportunities, activeItemCount, isLoading, resetToke
 
   const totalPages = Math.max(1, Math.ceil(sortedRows.length / pageSize));
   const currentPage = pageState.key === scopeKey ? Math.min(pageState.page, totalPages) : 1;
-  const visibleRows = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return sortedRows.slice(start, start + pageSize);
-  }, [sortedRows, currentPage, pageSize]);
+  const visibleRows = useMemo(() => (!isPro ? sortedRows.slice(0, FREE_LIMIT) : sortedRows.slice((currentPage - 1) * pageSize, currentPage * pageSize)), [sortedRows, currentPage, pageSize, isPro]);
+  const lockedCount = isPro ? 0 : Math.max(0, sortedRows.length - FREE_LIMIT);
 
-  const handleSort = (col: FlipColumnId) => {
-    if (col === sortKey) setSortDir((prev) => (prev === 'desc' ? 'asc' : 'desc'));
-    else { setSortKey(col); setSortDir('desc'); }
-  };
-
+  const handleSort = (col: FlipColumnId) => (col === sortKey ? setSortDir((p) => (p === 'desc' ? 'asc' : 'desc')) : (setSortKey(col), setSortDir('desc')));
   const handleDrop = (target: FlipColumnId) => {
     if (dragCol && dragCol !== target) {
       const next = [...columnOrder];
@@ -122,13 +116,11 @@ export function FlipTable({ opportunities, activeItemCount, isLoading, resetToke
     setOverCol(null);
   };
 
-  const isCustomOrder = columnOrder.some((c, i) => c !== DEFAULT_COLUMNS[i]);
-
   if (isLoading) {
     return (
       <section aria-label="Carregando oportunidades" className="sm-surface-card divide-y divide-[#1F2937]">
-        {[0, 1, 2, 3, 4, 5].map((row) => (
-          <div key={row} className="flex animate-pulse items-center justify-between px-5 py-3.5">
+        {[0, 1, 2, 3, 4].map((r) => (
+          <div key={r} className="flex animate-pulse items-center justify-between px-5 py-3.5">
             <div className="flex items-center gap-3"><div className="h-11 w-11 rounded-md bg-[#1E293B]" /><div className="space-y-2"><div className="h-3.5 w-48 rounded bg-[#1E293B]" /><div className="h-3 w-28 rounded bg-[#1F2937]" /></div></div>
             <div className="h-4 w-72 rounded bg-[#1E293B]" />
           </div>
@@ -140,8 +132,8 @@ export function FlipTable({ opportunities, activeItemCount, isLoading, resetToke
     return (
       <section className="sm-surface-card flex flex-col items-center justify-center px-6 py-14 text-center">
         <p className="text-base font-semibold text-[#F8FAFC]">Nenhum item ativo selecionado para monitoramento</p>
-        <p className="mt-1.5 max-w-lg text-xs text-[#94A3B8]">Ative os itens desejados em <code className="font-mono text-[#F8FAFC]">items_catalog</code> (<code className="font-mono text-[#F8FAFC]">is_active = true</code>) para listar as melhores ofertas.</p>
-        <button type="button" onClick={onOpenItemManager} className="mt-5 rounded-md border border-[#F59E0B]/60 bg-[#0B0F19] px-4 py-2 text-xs font-semibold text-[#F59E0B] transition-colors hover:bg-[#1E293B]">Gerenciar Itens Ativos</button>
+        <p className="mt-1.5 max-w-lg text-xs text-[#94A3B8]">Ative itens em <code className="font-mono text-[#F8FAFC]">items_catalog</code> para listar as melhores ofertas.</p>
+        <button type="button" onClick={isPro ? onOpenItemManager : onOpenPricing} className="mt-5 rounded-md border border-[#F59E0B]/60 bg-[#0B0F19] px-4 py-2 text-xs font-semibold text-[#F59E0B] hover:bg-[#1E293B]">Gerenciar Itens Ativos</button>
       </section>
     );
   }
@@ -149,7 +141,7 @@ export function FlipTable({ opportunities, activeItemCount, isLoading, resetToke
     return (
       <section className="sm-surface-card flex flex-col items-center justify-center px-6 py-14 text-center">
         <p className="text-base font-semibold text-[#F8FAFC]">Nenhuma rota confiável gerou lucro positivo para os filtros atuais</p>
-        <p className="mt-1.5 max-w-lg text-xs text-[#94A3B8]">Ajuste a margem mínima/máxima, modalidade de ordem, qualidade ou desligue temporariamente o Anti-Outlier.</p>
+        <p className="mt-1.5 max-w-lg text-xs text-[#94A3B8]">Ajuste a margem mínima, modalidade de ordem ou cidade de origem/destino.</p>
       </section>
     );
   }
@@ -157,8 +149,8 @@ export function FlipTable({ opportunities, activeItemCount, isLoading, resetToke
   return (
     <section aria-label="Tabela de melhores ofertas" className="sm-surface-card overflow-hidden">
       <div className="flex items-center justify-between border-b border-[#1F2937] bg-[#0B0F19]/40 px-5 py-2.5 text-xs">
-        <span className="text-[#94A3B8] tabular-nums">Melhores Ofertas: <strong className="text-[#F8FAFC]">{formatSilver(sortedRows.length)}</strong> • Arraste os cabeçalhos para reordenar</span>
-        <button id="btn-restore-columns" type="button" onClick={() => persistColumns(DEFAULT_COLUMNS)} disabled={!isCustomOrder} className="rounded border border-[#1F2937] bg-[#111827] px-2.5 py-1 text-[11px] font-medium text-[#94A3B8] transition-colors hover:bg-[#1E293B] hover:text-[#F8FAFC] disabled:opacity-45">↺ Restaurar ordem padrão</button>
+        <span className="text-[#94A3B8] tabular-nums">Melhores Ofertas: <strong className="text-[#F8FAFC]">{formatSilver(sortedRows.length)}</strong>{!isPro && <span> • Prévia Grátis (<strong className="text-[#F59E0B]">{formatSilver(visibleRows.length)}</strong>)</span>}</span>
+        <button id="btn-restore-columns" type="button" onClick={() => persistColumns(DEFAULT_COLUMNS)} disabled={!columnOrder.some((c, i) => c !== DEFAULT_COLUMNS[i])} className="rounded border border-[#1F2937] bg-[#111827] px-2.5 py-1 text-[11px] font-medium text-[#94A3B8] hover:bg-[#1E293B] hover:text-[#F8FAFC] disabled:opacity-45">↺ Restaurar ordem padrão</button>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-xs">
@@ -170,8 +162,7 @@ export function FlipTable({ opportunities, activeItemCount, isLoading, resetToke
                 return (
                   <th key={col} draggable onDragStart={() => setDragCol(col)} onDragOver={(e: DragEvent<HTMLTableCellElement>) => e.preventDefault()} onDragEnter={() => setOverCol(col)} onDragEnd={() => { setDragCol(null); setOverCol(null); }} onDrop={() => handleDrop(col)} className={`select-none cursor-grab px-4 py-3 transition-colors active:cursor-grabbing ${col === 'item' ? 'px-5 text-left' : 'text-center'} ${isOver ? 'bg-[#1E293B] ring-1 ring-inset ring-[#F59E0B]/60' : 'hover:bg-[#1E293B]/60'}`}>
                     <button type="button" onClick={() => handleSort(col)} className={`inline-flex items-center gap-1.5 font-semibold uppercase tracking-wider focus:outline-none ${isActive ? 'text-[#F8FAFC]' : 'text-[#94A3B8] hover:text-[#F8FAFC]'}`}>
-                      <span>{COLUMN_LABELS[col]}</span>
-                      <span className={isActive ? 'text-[#F59E0B]' : 'text-[#94A3B8]/50'}>{isActive ? (sortDir === 'desc' ? '↓' : '↑') : '↕'}</span>
+                      <span>{COLUMN_LABELS[col]}</span><span className={isActive ? 'text-[#F59E0B]' : 'text-[#94A3B8]/50'}>{isActive ? (sortDir === 'desc' ? '↓' : '↑') : '↕'}</span>
                     </button>
                   </th>
                 );
@@ -181,13 +172,20 @@ export function FlipTable({ opportunities, activeItemCount, isLoading, resetToke
           <tbody className="divide-y divide-[#1F2937]">{visibleRows.map((opp) => <tr key={opp.id} className="sm-interactive-row">{columnOrder.map((col) => renderCell(col, opp))}</tr>)}</tbody>
         </table>
       </div>
-      <TablePagination
-        currentPage={currentPage}
-        pageSize={pageSize}
-        totalItems={sortedRows.length}
-        onPageChange={(page) => setPageState({ key: scopeKey, page })}
-        onPageSizeChange={(size) => { setPageSize(size); setPageState({ key: `${resetToken}|${sortKey}|${sortDir}|${size}`, page: 1 }); }}
-      />
+      {isPro ? (
+        <TablePagination currentPage={currentPage} pageSize={pageSize} totalItems={sortedRows.length} onPageChange={(page) => setPageState({ key: scopeKey, page })} onPageSizeChange={(size) => { setPageSize(size); setPageState({ key: `${resetToken}|${sortKey}|${sortDir}|${size}`, page: 1 }); }} />
+      ) : (
+        <div className="flex items-center justify-between gap-4 border-t border-[#1F2937] bg-[#0B0F19]/80 px-5 py-4 text-xs">
+          <div>
+            <p className="font-semibold text-[#F8FAFC] tabular-nums">{lockedCount > 0 ? `+${formatSilver(lockedCount)} ofertas lucrativas adicionais nesta rota estão bloqueadas no modo Grátis` : `Modo Grátis limitado às ${FREE_LIMIT} primeiras ofertas por rota`}</p>
+            <p className="mt-0.5 text-[#94A3B8]">Assine o <strong className="text-[#F59E0B]">SilverMaker PRO</strong> para liberar todas as ofertas, filtros avançados, gerenciador de itens e Overlay completo.</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {!isAuthenticated && <button type="button" onClick={() => onOpenAuth('signup')} className="h-9 rounded-md border border-[#1F2937] bg-[#111827] px-3.5 font-semibold text-[#F8FAFC] hover:bg-[#1E293B]">Criar Conta Grátis</button>}
+            <button type="button" onClick={onOpenPricing} className="h-9 rounded-md bg-[#F59E0B] px-4 font-bold text-[#0B0F19] hover:opacity-90">Desbloquear PRO</button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

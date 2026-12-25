@@ -31,24 +31,29 @@ export function isSupabaseConfigured(): boolean {
   return url.startsWith('https://') || url.startsWith('http://');
 }
 
+const isBrowserRuntime = typeof window !== 'undefined';
+
 /**
  * Instância padrão do cliente Supabase para uso no front-end e Server Components.
- * Utiliza placeholders inertes apenas quando variáveis de ambiente não estão definidas
- * em tempo de build, evitando falha de inicialização estática.
+ * No navegador, mantém sessão persistida e renovação automática de JWT para Supabase Auth.
  */
 export const supabase: SupabaseClient<PublicDatabase> = createClient<PublicDatabase>(
   rawSupabaseUrl || PLACEHOLDER_URL,
   rawSupabaseAnonKey || PLACEHOLDER_ANON_KEY,
   {
     auth: {
-      persistSession: false,
-      autoRefreshToken: false,
+      persistSession: isBrowserRuntime,
+      autoRefreshToken: isBrowserRuntime,
+      detectSessionInUrl: isBrowserRuntime,
     },
   }
 );
 
+let cachedRuntimeClient: SupabaseClient<PublicDatabase> | null = null;
+let cachedRuntimeSignature = '';
+
 /**
- * Cria ou retorna um cliente Supabase utilizando as variáveis de ambiente em runtime.
+ * Cria ou retorna um cliente Supabase singleton utilizando as variáveis em runtime.
  */
 export function getRuntimeSupabaseClient(): SupabaseClient<PublicDatabase> | null {
   if (!isSupabaseConfigured()) {
@@ -62,12 +67,21 @@ export function getRuntimeSupabaseClient(): SupabaseClient<PublicDatabase> | nul
     return supabase;
   }
 
-  return createClient<PublicDatabase>(runtimeUrl, runtimeKey, {
+  const signature = `${runtimeUrl}::${runtimeKey}`;
+  if (cachedRuntimeClient && cachedRuntimeSignature === signature) {
+    return cachedRuntimeClient;
+  }
+
+  cachedRuntimeSignature = signature;
+  cachedRuntimeClient = createClient<PublicDatabase>(runtimeUrl, runtimeKey, {
     auth: {
-      persistSession: false,
-      autoRefreshToken: false,
+      persistSession: isBrowserRuntime,
+      autoRefreshToken: isBrowserRuntime,
+      detectSessionInUrl: isBrowserRuntime,
     },
   });
+
+  return cachedRuntimeClient;
 }
 
 /**
