@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { OverlayContent } from '@/components/OverlayContent';
 import { formatSilver } from '@/lib/formatters';
-import { getPlanLimits } from '@/types/auth';
+import { getAccessLimits } from '@/types/auth';
 import type { FlipFilterState, FlipOpportunity } from '@/types/market';
 
 interface DocumentPictureInPictureApi {
@@ -16,8 +16,9 @@ type WindowWithPiP = Window & { documentPictureInPicture?: DocumentPictureInPict
 export interface OverlayLauncherProps {
   filters: FlipFilterState;
   opportunities: FlipOpportunity[];
+  totalRouteCount: number;
   isLoading?: boolean;
-  isPro: boolean;
+  isPremium: boolean;
   onChangeFilters: (patch: Partial<FlipFilterState>) => void;
   onResetFilters: () => void;
   onRefresh?: () => void;
@@ -59,13 +60,14 @@ function clonePageStyles(targetDoc: Document) {
 
 /**
  * Gerenciador da janela flutuante (`460x640`) Always-on-Top via Document Picture-in-Picture API
- * com diferenciação automática de limites entre Conta Gratuita (top 5, sem Config) e PRO (top 40 + Config).
+ * com restrição de 5 ofertas (30%–50%, sem Config) para visitantes/`free` e modo completo para `premium`/staff.
  */
 export function OverlayLauncher({
   filters,
   opportunities,
+  totalRouteCount,
   isLoading = false,
-  isPro,
+  isPremium,
   onChangeFilters,
   onResetFilters,
   onRefresh,
@@ -74,8 +76,8 @@ export function OverlayLauncher({
   const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null);
   const [isPopupFallback, setIsPopupFallback] = useState(false);
   const overlayWinRef = useRef<Window | null>(null);
-  const planLimits = getPlanLimits(isPro);
-  const overlayCount = Math.min(opportunities.length, planLimits.maxOverlayOffers);
+  const accessLimits = getAccessLimits(isPremium);
+  const overlayCount = Math.min(opportunities.length, accessLimits.maxOverlayOffers);
 
   useEffect(() => {
     return () => {
@@ -99,10 +101,7 @@ export function OverlayLauncher({
 
     if (winWithPip.documentPictureInPicture?.requestWindow) {
       try {
-        targetWin = await winWithPip.documentPictureInPicture.requestWindow({
-          width: 460,
-          height: 640,
-        });
+        targetWin = await winWithPip.documentPictureInPicture.requestWindow({ width: 460, height: 640 });
       } catch {
         targetWin = null;
       }
@@ -146,9 +145,7 @@ export function OverlayLauncher({
         }`}
       >
         <span>{portalRoot ? 'Fechar Overlay' : 'Abrir Overlay'}</span>
-        <span className="font-mono text-[11px] text-[#10B981] tabular-nums">
-          ({formatSilver(overlayCount)})
-        </span>
+        <span className="font-mono text-[11px] text-[#10B981] tabular-nums">({formatSilver(overlayCount)})</span>
       </button>
 
       {portalRoot &&
@@ -156,9 +153,10 @@ export function OverlayLauncher({
           <OverlayContent
             filters={filters}
             opportunities={opportunities}
+            totalRouteCount={totalRouteCount}
             isLoading={isLoading}
             isPopupFallback={isPopupFallback}
-            isPro={isPro}
+            isPremium={isPremium}
             onChangeFilters={onChangeFilters}
             onResetFilters={onResetFilters}
             onRefresh={onRefresh}

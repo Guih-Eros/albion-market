@@ -117,7 +117,7 @@ export async function POST(req: NextRequest) {
 
   const { data: currentProfile } = await adminSupabase
     .from('profiles')
-    .select('id, plan_expires_at')
+    .select('id, role, plan_expires_at')
     .eq('id', userId)
     .maybeSingle();
 
@@ -125,6 +125,10 @@ export async function POST(req: NextRequest) {
     currentProfile && typeof currentProfile.plan_expires_at === 'string'
       ? currentProfile.plan_expires_at
       : null;
+  const currentRole =
+    currentProfile && (currentProfile.role === 'admin' || currentProfile.role === 'moderator')
+      ? currentProfile.role
+      : 'premium';
 
   const nextExpiresAt = computeNextExpirationIso(currentExpiresAt, payload.planId);
   const provider = normalizeProvider(payload.provider);
@@ -132,7 +136,7 @@ export async function POST(req: NextRequest) {
   const { error: updateError } = await adminSupabase
     .from('profiles')
     .update({
-      plan: 'pro',
+      role: currentRole,
       plan_expires_at: nextExpiresAt,
       payment_provider: provider,
       subscription_id: subscriptionId,
@@ -141,7 +145,7 @@ export async function POST(req: NextRequest) {
 
   if (updateError) {
     return NextResponse.json(
-      { error: `Falha ao atualizar perfil PRO: ${updateError.message}` },
+      { error: `Falha ao atualizar perfil Premium: ${updateError.message}` },
       { status: 500 }
     );
   }
@@ -150,7 +154,7 @@ export async function POST(req: NextRequest) {
     received: true,
     updated: true,
     userId,
-    plan: 'pro',
+    role: currentRole,
     planExpiresAt: nextExpiresAt,
     provider,
     subscriptionId,

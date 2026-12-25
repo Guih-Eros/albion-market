@@ -130,12 +130,13 @@ export async function POST(req: NextRequest) {
     await adminClient
       .from('profiles')
       .update({
-        plan: 'pro',
+        role: 'premium',
         plan_expires_at: newExpiration,
         payment_provider: 'sandbox',
         subscription_id: sandboxSubId,
       })
-      .eq('id', authData.user.id);
+      .eq('id', authData.user.id)
+      .in('role', ['free', 'premium']);
 
     return NextResponse.json({
       checkoutId: sandboxSubId,

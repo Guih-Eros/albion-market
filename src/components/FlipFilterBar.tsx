@@ -170,8 +170,8 @@ export function FlipFilterBar({ filters, isLoading, isPro, onChange, onReset, on
           </select>
         </div>
         <div className="col-span-1">
-          <label htmlFor="input-min-margin" className={LABEL_CLS}><span>Margem Mín %</span></label>
-          <input id="input-min-margin" type="number" min={0} step={1} value={filters.minMargin} onChange={(e) => onChange({ minMargin: Math.max(0, Number(e.target.value) || 0) })} className={`${FIELD_CLS} tabular-nums`} />
+          <label htmlFor="input-min-margin" className={LABEL_CLS}><span>Mín %</span>{!isPro && <ProTag />}</label>
+          <input id="input-min-margin" type="number" min={0} step={1} value={filters.minMargin} onChange={(e) => guardPro({ minMargin: Math.max(0, Number(e.target.value) || 0) })} className={`${FIELD_CLS} tabular-nums`} />
         </div>
         <div className="col-span-1">
           <label htmlFor="select-max-margin" className={LABEL_CLS}><span>Máx %</span>{!isPro && <ProTag />}</label>

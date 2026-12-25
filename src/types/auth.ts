@@ -1,43 +1,48 @@
 /**
- * Contratos de autenticação, perfil de usuário e diferenciação de planos
- * (`free` vs `pro`) do SilverMaker (Supabase Auth + `public.profiles`).
+ * Hierarquia de cargos (`admin`, `moderator`, `premium`, `free`), perfil de usuário,
+ * configurações de Modo Manutenção e regras de acesso do SilverMaker.
  */
 
-/** Plano de assinatura do usuário no SilverMaker. */
-export type UserPlan = 'free' | 'pro';
+import type { FlipOpportunity } from '@/types/market';
 
-/** Abas suportadas pelo modal de autenticação (`AuthModal`). */
-export type AuthModalTab = 'login' | 'signup' | 'recovery';
+/** Hierarquia oficial de cargos do SilverMaker (`admin` > `moderator` > `premium` > `free`). */
+export type UserRole = 'free' | 'premium' | 'moderator' | 'admin';
+
+/** Abas disponíveis no modal de autenticação (`AuthModal`). */
+export type AuthModalTab = 'login' | 'signup';
 
 /** Registro da tabela `public.profiles` vinculada ao `auth.users` no Supabase. */
 export interface UserProfile {
   id: string;
+  username: string | null;
   email: string;
   full_name: string | null;
-  plan: UserPlan;
+  role: UserRole;
   plan_expires_at: string | null;
   payment_provider?: string | null;
   subscription_id?: string | null;
 }
 
-/** Limites operacionais e permissões de funcionalidades por plano. */
-export interface PlanLimits {
-  plan: UserPlan;
-  label: string;
-  badgeLabel: 'GRÁTIS' | 'PRO';
-  /** Máximo de oportunidades exibidas na tabela principal (`null` = ilimitado). */
+/** Registro único (`id = 1`) da tabela `public.app_settings` no Supabase. */
+export interface AppSettingsRow {
+  id: number;
+  maintenance_mode: boolean;
+  maintenance_message: string | null;
+  updated_at?: string | null;
+}
+
+/** Limites operacionais e permissões de recursos conforme o nível de acesso. */
+export interface AccessLimits {
   maxTableOffers: number | null;
-  /** Máximo de oportunidades exibidas na mini-janela flutuante (Overlay). */
   maxOverlayOffers: number;
-  /** Permite abrir e editar filtros ao vivo dentro do Overlay Flutuante. */
+  minAllowedMarginPercent: number | null;
+  maxAllowedMarginPercent: number | null;
   canUseOverlayConfig: boolean;
-  /** Permite abrir o gerenciador paginado de itens ativos (`items_catalog`). */
   canManageActiveItems: boolean;
-  /** Permite alterar filtros avançados (Anti-Outlier, Margem Máx, Qualidade, Encant.). */
   canUseAdvancedFilters: boolean;
 }
 
-/** Item comparativo entre os planos `free` e `pro`. */
+/** Item comparativo entre Conta Gratuita (`free`) e Assinatura `premium`. */
 export interface PlanComparisonFeature {
   id: string;
   feature: string;
@@ -45,84 +50,120 @@ export interface PlanComparisonFeature {
   proDescription: string;
 }
 
-/** Regras e limites aplicados a visitantes e contas Gratuitas (`free`). */
-export const FREE_PLAN_LIMITS: PlanLimits = {
-  plan: 'free',
-  label: 'Conta Gratuita',
-  badgeLabel: 'GRÁTIS',
-  maxTableOffers: 15,
+export const DEFAULT_MAINTENANCE_MESSAGE =
+  'Estamos atualizando os coletores e otimizando as rotas do Servidor Americas. Voltamos em instantes.';
+
+/** Constantes da regra estrita para visitantes sem conta e contas `free`. */
+export const FREE_ACCESS_LIMITS: AccessLimits = {
+  maxTableOffers: 5,
   maxOverlayOffers: 5,
+  minAllowedMarginPercent: 30,
+  maxAllowedMarginPercent: 50,
   canUseOverlayConfig: false,
   canManageActiveItems: false,
   canUseAdvancedFilters: false,
 };
 
-/** Regras e limites aplicados a assinantes ativos (`pro`). */
-export const PRO_PLAN_LIMITS: PlanLimits = {
-  plan: 'pro',
-  label: 'Conta PRO',
-  badgeLabel: 'PRO',
+/** Constantes de acesso completo para `premium`, `moderator` e `admin`. */
+export const PREMIUM_ACCESS_LIMITS: AccessLimits = {
   maxTableOffers: null,
   maxOverlayOffers: 40,
+  minAllowedMarginPercent: null,
+  maxAllowedMarginPercent: null,
   canUseOverlayConfig: true,
   canManageActiveItems: true,
   canUseAdvancedFilters: true,
 };
 
-/** Comparação oficial de funcionalidades entre Conta Gratuita (`free`) e Conta PRO (`pro`). */
+/** Configuração visual dos badges de cargo exibidos no cabeçalho e painel staff. */
+export const ROLE_BADGES: Record<UserRole, { label: string; className: string }> = {
+  admin: {
+    label: 'ADMIN MESTRE',
+    className: 'border border-[#EF4444]/60 bg-[#EF4444]/15 text-[#F59E0B]',
+  },
+  moderator: {
+    label: 'MODERADOR',
+    className: 'border border-purple-500/50 bg-purple-500/15 text-purple-300',
+  },
+  premium: {
+    label: 'PREMIUM',
+    className: 'border border-[#F59E0B]/50 bg-[#F59E0B]/20 text-[#F59E0B]',
+  },
+  free: {
+    label: 'GRATUITO',
+    className: 'border border-[#1F2937] bg-[#111827] text-[#94A3B8]',
+  },
+};
+
+/** Tabela comparativa exibida no modal de assinatura Premium. */
 export const PLAN_COMPARISON_FEATURES: readonly PlanComparisonFeature[] = [
   {
-    id: 'offers',
-    feature: 'Oportunidades por rota',
-    freeDescription: 'Até as 15 primeiras ofertas',
-    proDescription: 'Ilimitadas com paginação completa',
+    id: 'margins',
+    feature: 'Faixa de margem visível',
+    freeDescription: 'Restrita entre +30% e +50%',
+    proDescription: 'Todas as margens (incluindo > 50% e < 30%)',
   },
   {
-    id: 'filters',
-    feature: 'Filtros de mercado',
-    freeDescription: 'Básicos (Origem, Destino, Busca, Tier)',
-    proDescription: 'Avançados (Anti-Outlier, Margem Máx, Qualidade, Encantamento)',
+    id: 'offers',
+    feature: 'Ofertas por rota',
+    freeDescription: 'Máximo de 5 itens por rota',
+    proDescription: 'Ilimitadas com paginação completa',
   },
   {
     id: 'overlay',
     feature: 'Modo Overlay Flutuante',
-    freeDescription: 'Limitado (máx. 5 itens, sem abinha Config)',
-    proDescription: 'Completo (top 40 itens + configurações ao vivo)',
+    freeDescription: 'Limitado (5 itens 30%–50%, sem Config)',
+    proDescription: 'Completo (top 40 itens + filtros ao vivo)',
   },
   {
     id: 'catalog',
-    feature: 'Gerenciar Itens Ativos',
-    freeDescription: 'Catálogo padrão do servidor',
-    proDescription: 'Acesso total para ativar, desativar e ocultar itens',
+    feature: 'Catálogo & Filtros Avançados',
+    freeDescription: 'Bloqueados no modo Gratuito',
+    proDescription: 'Gerenciar Itens Ativos + Anti-Outlier, Qualidade e Encant.',
   },
 ] as const;
 
-/** Retorna os limites operacionais correspondentes ao status PRO atual. */
-export function getPlanLimits(isPro: boolean): PlanLimits {
-  return isPro ? PRO_PLAN_LIMITS : FREE_PLAN_LIMITS;
+/** Verifica se o cargo corresponde à conta mestra (`admin`), acima de todos os cargos. */
+export function isMasterAdmin(role?: UserRole | null): boolean {
+  return role === 'admin';
+}
+
+/** Verifica se o cargo pertence à equipe (`moderator` ou `admin`) com acesso na manutenção. */
+export function isStaff(role?: UserRole | null): boolean {
+  return role === 'moderator' || role === 'admin';
 }
 
 /**
- * Verifica se o perfil possui plano `pro` válido e não expirado.
- * Quando `plan_expires_at` é `null`, considera assinatura PRO ativa sem data de corte.
+ * Verifica se o perfil possui acesso Premium ativo (`admin`, `moderator` ou `premium` não expirado).
+ * Evita avaliar `Date.now()` quando `profile` é nulo para preservar prerender no Next.js.
  */
-export function isProProfileActive(
-  profile: UserProfile | null,
-  nowMs?: number
-): boolean {
-  if (!profile || profile.plan !== 'pro') {
-    return false;
-  }
-
-  if (!profile.plan_expires_at) {
-    return true;
-  }
+export function hasPremiumAccess(profile: UserProfile | null, nowMs?: number): boolean {
+  if (!profile) return false;
+  if (profile.role === 'admin' || profile.role === 'moderator') return true;
+  if (profile.role !== 'premium') return false;
+  if (!profile.plan_expires_at) return true;
 
   const expiresAtMs = Date.parse(profile.plan_expires_at);
-  if (Number.isNaN(expiresAtMs)) {
-    return false;
-  }
+  if (Number.isNaN(expiresAtMs)) return false;
+  return expiresAtMs > (nowMs ?? Date.now());
+}
 
-  const referenceMs = nowMs ?? Date.now();
-  return expiresAtMs > referenceMs;
+/** Retorna os limites operacionais correspondentes ao status Premium/Staff. */
+export function getAccessLimits(isPremium: boolean): AccessLimits {
+  return isPremium ? PREMIUM_ACCESS_LIMITS : FREE_ACCESS_LIMITS;
+}
+
+/**
+ * Aplica a regra de visibilidade de ofertas:
+ * - Sem conta ou `free`: apenas até 5 itens cuja margem esteja entre 30% e 50%.
+ * - `premium`, `moderator` e `admin`: lista completa sem corte de faixa.
+ */
+export function filterOpportunitiesForAccess(
+  opportunities: FlipOpportunity[],
+  isPremium: boolean
+): FlipOpportunity[] {
+  if (isPremium) return opportunities;
+  return opportunities
+    .filter((opp) => opp.profit_margin >= 30 && opp.profit_margin <= 50)
+    .slice(0, FREE_ACCESS_LIMITS.maxTableOffers ?? 5);
 }

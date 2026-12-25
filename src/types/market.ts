@@ -1,13 +1,11 @@
 /**
  * Domínio de dados e contratos TypeScript do SilverMaker (Servidor Americas).
- * Mapeia as tabelas `items_catalog` e `market_prices` do Supabase e define
- * estruturas de cidades, lados de ordem, filtros e oportunidades de Market Flip.
+ * Mapeia `items_catalog`, `market_prices`, `profiles`, `app_settings` e RPCs do Supabase.
  */
 
-/**
- * As 7 cidades reais onde jogadores podem comprar E vender itens no mercado.
- * Regra crítica: Black Market nunca entra como cidade de compra.
- */
+import type { AppSettingsRow, UserProfile } from '@/types/auth';
+
+/** As 7 cidades reais onde jogadores podem comprar E vender itens (nunca Black Market na compra). */
 export const REAL_CITIES = [
   'Bridgewatch',
   'Caerleon',
@@ -18,37 +16,16 @@ export const REAL_CITIES = [
   'Brecilien',
 ] as const;
 
-/**
- * Todas as localidades válidas como destino de venda, incluindo o Black Market.
- */
+/** Todas as localidades válidas como destino de venda, incluindo o Black Market. */
 export const ALL_SELL_CITIES = [...REAL_CITIES, 'Black Market'] as const;
 
-/** Cidade válida para origem de compra (apenas as 7 cidades reais). */
 export type RealCity = (typeof REAL_CITIES)[number];
-
-/** Cidade válida para destino de venda (7 cidades reais + Black Market). */
 export type SellCity = (typeof ALL_SELL_CITIES)[number];
-
-/**
- * Modalidade de execução no mercado:
- * - `direct`: transação imediata contra oferta já aberta no livro.
- * - `order`: criação de pedido de compra ou pedido de venda aguardando execução.
- */
 export type OrderSide = 'direct' | 'order';
-
-/**
- * Nível de frescor/alerta temporal de uma cotação:
- * - `fresh`: até 2 horas (#10B981).
- * - `warning`: acima de 2 horas e até 6 horas (#F97316).
- * - `stale`: acima de 6 horas ou sem timestamp válido (#EF4444).
- */
 export type QuoteAlertLevel = 'fresh' | 'warning' | 'stale';
-
-/** Filtro de qualidade da tabela de ofertas (`q1-3` oculta Excelente e Obra-prima). */
 export type QualityFilterOption = 'all' | 'q1-3' | 1 | 2 | 3 | 4 | 5;
-
-/** Opções de paginação de ofertas da tabela principal. */
 export type FlipPageSize = 25 | 50 | 100;
+export type CatalogStatusFilter = 'all' | 'active' | 'inactive' | 'hidden';
 
 /** Rótulos em português para os 5 níveis de qualidade do Albion Online. */
 export const QUALITY_LABELS: Record<number, string> = {
@@ -71,9 +48,6 @@ export const CATEGORY_LABELS: Record<string, string> = {
   resources: 'Recursos',
   other: 'Outros',
 };
-
-/** Filtro de status do gerenciador de catálogo (`items_catalog`). */
-export type CatalogStatusFilter = 'all' | 'active' | 'inactive' | 'hidden';
 
 /** Registro da tabela `public.items_catalog` no Supabase. */
 export interface CatalogItem {
@@ -157,25 +131,19 @@ export interface CatalogCountSummary {
   errorMessage: string | null;
 }
 
-import type { UserProfile } from '@/types/auth';
-
 /** Tipagem completa do schema `public` compatível com `@supabase/supabase-js` v2. */
 export type PublicDatabase = {
   public: {
     Tables: {
       items_catalog: {
         Row: CatalogItem & Record<string, unknown>;
-        Insert: Partial<CatalogItem> &
-          Pick<CatalogItem, 'item_id' | 'base_item_id' | 'name_pt' | 'name_en'> &
-          Record<string, unknown>;
+        Insert: Partial<CatalogItem> & Pick<CatalogItem, 'item_id' | 'base_item_id' | 'name_pt' | 'name_en'> & Record<string, unknown>;
         Update: Partial<CatalogItem> & Record<string, unknown>;
         Relationships: [];
       };
       market_prices: {
         Row: MarketPrice & Record<string, unknown>;
-        Insert: Partial<MarketPrice> &
-          Pick<MarketPrice, 'item_id' | 'city' | 'quality'> &
-          Record<string, unknown>;
+        Insert: Partial<MarketPrice> & Pick<MarketPrice, 'item_id' | 'city' | 'quality'> & Record<string, unknown>;
         Update: Partial<MarketPrice> & Record<string, unknown>;
         Relationships: [];
       };
@@ -185,9 +153,17 @@ export type PublicDatabase = {
         Update: Partial<UserProfile> & Record<string, unknown>;
         Relationships: [];
       };
+      app_settings: {
+        Row: AppSettingsRow & Record<string, unknown>;
+        Insert: Partial<AppSettingsRow> & Pick<AppSettingsRow, 'id'> & Record<string, unknown>;
+        Update: Partial<AppSettingsRow> & Record<string, unknown>;
+        Relationships: [];
+      };
     };
     Views: { [_ in never]: never };
-    Functions: { [_ in never]: never };
+    Functions: {
+      resolve_login_email: { Args: { login_input: string }; Returns: string | null };
+    };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };
   };

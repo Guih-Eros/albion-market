@@ -4,15 +4,16 @@ import { useState } from 'react';
 import { CopyItemButton } from '@/components/CopyItemButton';
 import { OverlayConfigDrawer } from '@/components/OverlayConfigDrawer';
 import { formatMarginPercent, formatProfitSilver, formatRelativeTime, formatSilver } from '@/lib/formatters';
-import { getPlanLimits } from '@/types/auth';
+import { getAccessLimits } from '@/types/auth';
 import type { FlipFilterState, FlipOpportunity, QuoteAlertLevel } from '@/types/market';
 
 export interface OverlayContentProps {
   filters: FlipFilterState;
   opportunities: FlipOpportunity[];
+  totalRouteCount: number;
   isLoading?: boolean;
   isPopupFallback: boolean;
-  isPro: boolean;
+  isPremium: boolean;
   onChangeFilters: (patch: Partial<FlipFilterState>) => void;
   onResetFilters: () => void;
   onRefresh?: () => void;
@@ -40,27 +41,28 @@ function ConfigSlidersIcon() {
 
 /**
  * Interface interna da janela flutuante (`460x640`):
- * - `free`: até 5 itens e sem abinha de configurações ao vivo.
- * - `pro`: até 40 itens e abinha `OverlayConfigDrawer` liberada.
+ * - Sem conta / `free`: até 5 itens na faixa 30%–50%, sem abinha Config, com CTA Assinar Premium.
+ * - `premium` / `moderator` / `admin`: até 40 itens em todas as margens + abinha Config ao vivo.
  */
 export function OverlayContent({
   filters,
   opportunities,
+  totalRouteCount,
   isLoading = false,
   isPopupFallback,
-  isPro,
+  isPremium,
   onChangeFilters,
   onResetFilters,
   onRefresh,
   onOpenPricing,
 }: OverlayContentProps) {
   const [isConfigOpen, setIsConfigOpen] = useState(false);
-  const limits = getPlanLimits(isPro);
+  const limits = getAccessLimits(isPremium);
 
   const buyModeLabel = filters.buySide === 'direct' ? 'Compra Direta' : 'Ordem de Compra';
   const sellModeLabel = filters.sellSide === 'direct' ? 'Venda Direta' : 'Ordem de Venda';
   const visibleOpportunities = opportunities.slice(0, limits.maxOverlayOffers);
-  const hiddenOverflowCount = Math.max(0, opportunities.length - visibleOpportunities.length);
+  const hiddenCount = Math.max(0, totalRouteCount - visibleOpportunities.length);
 
   return (
     <div className="flex h-screen flex-col bg-[#0B0F19] text-xs text-[#F8FAFC]">
@@ -69,7 +71,7 @@ export function OverlayContent({
           <div className="flex items-center gap-2">
             <span className="text-xs font-extrabold tracking-tight text-[#F8FAFC]">SILVER<span className="text-[#F59E0B]">MAKER</span></span>
             <span className="rounded border border-[#10B981]/35 bg-[#10B981]/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#10B981] tabular-nums">
-              {formatSilver(visibleOpportunities.length)}/{formatSilver(opportunities.length)}
+              {formatSilver(visibleOpportunities.length)}/{formatSilver(totalRouteCount)}
             </span>
           </div>
 
@@ -94,8 +96,8 @@ export function OverlayContent({
                 <span>Config</span>
               </button>
             ) : (
-              <button type="button" onClick={onOpenPricing} title="Configurações ao vivo no Overlay disponíveis no plano PRO" className="inline-flex h-7 items-center gap-1 rounded border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-2 text-[10px] font-bold text-[#F59E0B] hover:bg-[#F59E0B]/25">
-                <span>PRO • Top 5</span>
+              <button type="button" onClick={onOpenPricing} title="Disponível no plano Premium" className="inline-flex h-7 items-center gap-1 rounded border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-2 text-[10px] font-bold text-[#F59E0B] hover:bg-[#F59E0B]/25">
+                <span>Assinar Premium</span>
               </button>
             )}
           </div>
@@ -118,12 +120,18 @@ export function OverlayContent({
       )}
 
       <div className="flex-1 divide-y divide-[#1F2937] overflow-y-auto">
-        {isLoading && opportunities.length === 0 ? (
+        {isLoading && visibleOpportunities.length === 0 ? (
           <div className="p-8 text-center text-xs text-[#94A3B8]">Carregando oportunidades...</div>
-        ) : opportunities.length === 0 ? (
+        ) : visibleOpportunities.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-6 py-10 text-center">
-            <p className="text-xs font-semibold text-[#F8FAFC]">Nenhuma oferta lucrativa para os filtros escolhidos</p>
-            <p className="mt-1 text-[11px] text-[#94A3B8]">Ajuste a rota na janela principal{limits.canUseOverlayConfig ? ' ou abra a abinha Config.' : '.'}</p>
+            <p className="text-xs font-semibold text-[#F8FAFC]">
+              {!isPremium && totalRouteCount > 0 ? 'Ofertas lucrativas fora da faixa Gratuita (30%–50%)' : 'Nenhuma oferta lucrativa para os filtros escolhidos'}
+            </p>
+            {!isPremium && (
+              <button type="button" onClick={onOpenPricing} className="mt-3 rounded bg-[#F59E0B] px-3 py-1.5 font-bold text-[#0B0F19] hover:opacity-90">
+                Assinar Premium
+              </button>
+            )}
           </div>
         ) : (
           <>
@@ -152,13 +160,13 @@ export function OverlayContent({
                 </article>
               );
             })}
-            {!isPro ? (
+            {!isPremium ? (
               <div className="space-y-2 bg-[#111827] px-3.5 py-3 text-center text-[11px]">
-                <p className="text-[#94A3B8] tabular-nums">Overlay Grátis limitado a <strong className="text-[#F8FAFC]">5 itens</strong> sem Config ao vivo{hiddenOverflowCount > 0 && ` (+${formatSilver(hiddenOverflowCount)} ocultos)`}.</p>
-                <button type="button" onClick={onOpenPricing} className="rounded bg-[#F59E0B] px-3 py-1 font-bold text-[#0B0F19] hover:opacity-90">Desbloquear Overlay PRO</button>
+                <p className="text-[#94A3B8] tabular-nums">Modo Gratuito: máx. <strong className="text-[#F8FAFC]">5 itens (30%–50%)</strong>{hiddenCount > 0 && ` • +${formatSilver(hiddenCount)} ocultos`}.</p>
+                <button type="button" onClick={onOpenPricing} className="rounded bg-[#F59E0B] px-3 py-1 font-bold text-[#0B0F19] hover:opacity-90">Assinar Premium</button>
               </div>
-            ) : hiddenOverflowCount > 0 ? (
-              <div className="bg-[#111827] px-3.5 py-2.5 text-center text-[11px] text-[#94A3B8] tabular-nums">Exibindo o <strong className="text-[#F8FAFC]">top {limits.maxOverlayOffers}</strong> de <strong className="text-[#F8FAFC]">{formatSilver(opportunities.length)}</strong> ofertas.</div>
+            ) : hiddenCount > 0 ? (
+              <div className="bg-[#111827] px-3.5 py-2.5 text-center text-[11px] text-[#94A3B8] tabular-nums">Exibindo o <strong className="text-[#F8FAFC]">top {limits.maxOverlayOffers}</strong> de <strong className="text-[#F8FAFC]">{formatSilver(totalRouteCount)}</strong> ofertas.</div>
             ) : null}
           </>
         )}

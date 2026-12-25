@@ -148,10 +148,10 @@ export function PricingModal({
               className="h-10 rounded-md bg-[#F59E0B] px-5 text-xs font-extrabold text-[#0B0F19] transition-opacity hover:opacity-90"
             >
               {isPro
-                ? 'Renovar Assinatura PRO'
+                ? 'Renovar Assinatura Premium'
                 : isAuthenticated
-                  ? 'Assinar PRO'
-                  : 'Criar Conta e Assinar PRO'}
+                  ? 'Assinar Premium'
+                  : 'Criar Conta e Assinar Premium'}
             </button>
           </div>
         </div>
