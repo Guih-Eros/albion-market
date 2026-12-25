@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CopyItemButton } from '@/components/CopyItemButton';
-import { formatMarginPercent, formatSilver } from '@/lib/formatters';
+import { OverlayContent } from '@/components/OverlayContent';
+import { formatSilver } from '@/lib/formatters';
 import type { FlipFilterState, FlipOpportunity } from '@/types/market';
 
 interface DocumentPictureInPictureApi {
@@ -15,8 +15,16 @@ type WindowWithPiP = Window & { documentPictureInPicture?: DocumentPictureInPict
 export interface OverlayLauncherProps {
   filters: FlipFilterState;
   opportunities: FlipOpportunity[];
+  isLoading?: boolean;
+  onChangeFilters: (patch: Partial<FlipFilterState>) => void;
+  onResetFilters: () => void;
+  onRefresh?: () => void;
 }
 
+/**
+ * Clona todas as folhas de estilo (`document.styleSheets`, `<style>` e `<link rel="stylesheet">`)
+ * para o documento da janela flutuante e aplica o fundo Dark Mode `#0B0F19`.
+ */
 function clonePageStyles(targetDoc: Document) {
   targetDoc.title = 'SilverMaker Overlay — Americas';
   targetDoc.documentElement.className = document.documentElement.className;
@@ -28,17 +36,36 @@ function clonePageStyles(targetDoc: Document) {
     backgroundColor: '#0B0F19',
     color: '#F8FAFC',
   });
+
   document.head.querySelectorAll('link[rel="stylesheet"], style').forEach((node) => {
     targetDoc.head.appendChild(node.cloneNode(true));
+  });
+
+  Array.from(document.styleSheets).forEach((sheet) => {
+    if (sheet.ownerNode) return;
+    try {
+      const cssText = Array.from(sheet.cssRules).map((rule) => rule.cssText).join('\n');
+      if (cssText) {
+        const inlineStyle = targetDoc.createElement('style');
+        inlineStyle.textContent = cssText;
+        targetDoc.head.appendChild(inlineStyle);
+      }
+    } catch { /* Ignora folhas externas bloqueadas por CORS já cobertas por <link> */ }
   });
 }
 
 /**
- * Abre e sincroniza em tempo real a janela flutuante (`460x640`) sobre o jogo via
- * Document Picture-in-Picture (com fallback `window.open` + dica `Win + Ctrl + T`),
- * reutilizando `CopyItemButton` com sufixo de encantamento `.0` a `.4`.
+ * Gerenciador da janela flutuante (`460x640`) Always-on-Top via Document Picture-in-Picture API
+ * com fallback automático via `window.open` + `createPortal` sincronizado em tempo real.
  */
-export function OverlayLauncher({ filters, opportunities }: OverlayLauncherProps) {
+export function OverlayLauncher({
+  filters,
+  opportunities,
+  isLoading = false,
+  onChangeFilters,
+  onResetFilters,
+  onRefresh,
+}: OverlayLauncherProps) {
   const [portalRoot, setPortalRoot] = useState<HTMLElement | null>(null);
   const [isPopupFallback, setIsPopupFallback] = useState(false);
   const overlayWinRef = useRef<Window | null>(null);
@@ -80,6 +107,7 @@ export function OverlayLauncher({ filters, opportunities }: OverlayLauncherProps
     }
     if (!targetWin) return;
 
+    targetWin.document.head.innerHTML = '';
     targetWin.document.body.innerHTML = '';
     clonePageStyles(targetWin.document);
     const mount = targetWin.document.createElement('div');
@@ -98,9 +126,6 @@ export function OverlayLauncher({ filters, opportunities }: OverlayLauncherProps
     setPortalRoot(mount);
   };
 
-  const buyModeLabel = filters.buySide === 'direct' ? 'Direta' : 'Ordem';
-  const sellModeLabel = filters.sellSide === 'direct' ? 'Direta' : 'Ordem';
-
   return (
     <>
       <button
@@ -115,67 +140,21 @@ export function OverlayLauncher({ filters, opportunities }: OverlayLauncherProps
       >
         <span>{portalRoot ? 'Fechar Overlay' : 'Abrir Overlay'}</span>
         <span className="font-mono text-[11px] text-[#10B981] tabular-nums">
-          ({opportunities.length})
+          ({formatSilver(opportunities.length)})
         </span>
       </button>
 
       {portalRoot &&
         createPortal(
-          <div className="flex h-screen flex-col bg-[#0B0F19] text-xs text-[#F8FAFC]">
-            <header className="border-b border-[#1F2937] bg-[#111827] px-3.5 py-2.5">
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-[#F8FAFC]">
-                  Silver<span className="text-[#F59E0B]">Maker</span> • Americas
-                </span>
-                <span className="font-mono text-[11px] text-[#10B981] tabular-nums">
-                  {opportunities.length} flips
-                </span>
-              </div>
-              <p className="mt-1 truncate text-[11px] text-[#94A3B8]">
-                <strong className="text-[#F8FAFC]">{filters.buyCity}</strong> ({buyModeLabel}) →{' '}
-                <strong className="text-[#F59E0B]">{filters.sellCity}</strong> ({sellModeLabel})
-              </p>
-              {isPopupFallback && (
-                <p className="mt-1 rounded border border-[#1F2937] bg-[#0B0F19] px-2 py-1 text-[10px] text-[#94A3B8]">
-                  Fixar sobre o jogo (PowerToys):{' '}
-                  <strong className="font-mono text-[#F59E0B]">Win + Ctrl + T</strong>
-                </p>
-              )}
-            </header>
-
-            <div className="flex-1 divide-y divide-[#1F2937] overflow-y-auto">
-              {opportunities.length === 0 ? (
-                <div className="p-6 text-center text-[#94A3B8]">
-                  Nenhum flip ativo nesta rota para os filtros atuais.
-                </div>
-              ) : (
-                opportunities.map((opp) => (
-                  <div
-                    key={opp.id}
-                    className="flex w-full items-center justify-between px-3.5 py-2.5 transition-colors hover:bg-[#1E293B]"
-                  >
-                    <div className="min-w-0 pr-2">
-                      <CopyItemButton
-                        itemName={opp.name_pt}
-                        enchantment={opp.enchantment}
-                        tier={opp.tier}
-                        quality={opp.quality}
-                      />
-                    </div>
-                    <div className="shrink-0 text-right font-mono tabular-nums">
-                      <div className="text-[11px] font-bold text-[#10B981]">
-                        {formatMarginPercent(opp.profit_margin)}
-                      </div>
-                      <div className="mt-0.5 text-[10px] text-[#94A3B8]">
-                        {formatSilver(opp.buy_price)} →{' '}
-                        <span className="text-[#F8FAFC]">{formatSilver(opp.sell_price)}</span>
-                      </div>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>,
+          <OverlayContent
+            filters={filters}
+            opportunities={opportunities}
+            isLoading={isLoading}
+            isPopupFallback={isPopupFallback}
+            onChangeFilters={onChangeFilters}
+            onResetFilters={onResetFilters}
+            onRefresh={onRefresh}
+          />,
           portalRoot
         )}
     </>

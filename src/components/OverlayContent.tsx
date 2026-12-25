@@ -1,0 +1,186 @@
+'use client';
+
+import { useState } from 'react';
+import { CopyItemButton } from '@/components/CopyItemButton';
+import { OverlayConfigDrawer } from '@/components/OverlayConfigDrawer';
+import {
+  formatMarginPercent,
+  formatProfitSilver,
+  formatRelativeTime,
+  formatSilver,
+} from '@/lib/formatters';
+import type {
+  FlipFilterState,
+  FlipOpportunity,
+  QuoteAlertLevel,
+} from '@/types/market';
+
+export interface OverlayContentProps {
+  filters: FlipFilterState;
+  opportunities: FlipOpportunity[];
+  isLoading?: boolean;
+  isPopupFallback: boolean;
+  onChangeFilters: (patch: Partial<FlipFilterState>) => void;
+  onResetFilters: () => void;
+  onRefresh?: () => void;
+}
+
+const OVERLAY_MAX_ITEMS = 40;
+
+const AGE_STYLES: Record<QuoteAlertLevel, { dot: string; text: string }> = {
+  fresh: { dot: 'bg-[#10B981]', text: 'text-[#94A3B8]' },
+  warning: { dot: 'bg-[#F97316]', text: 'text-[#F97316]' },
+  stale: { dot: 'bg-[#EF4444]', text: 'text-[#EF4444]' },
+};
+
+function ConfigSlidersIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5">
+      <line x1="4" y1="6" x2="20" y2="6" strokeLinecap="round" />
+      <circle cx="9" cy="6" r="2" fill="currentColor" />
+      <line x1="4" y1="12" x2="20" y2="12" strokeLinecap="round" />
+      <circle cx="15" cy="12" r="2" fill="currentColor" />
+      <line x1="4" y1="18" x2="20" y2="18" strokeLinecap="round" />
+      <circle cx="10" cy="18" r="2" fill="currentColor" />
+    </svg>
+  );
+}
+
+/**
+ * Interface interna da janela flutuante (`460x640`), renderizando apenas as top 40
+ * oportunidades filtradas para manter o overlay ultra leve sobre o Albion Online.
+ */
+export function OverlayContent({
+  filters,
+  opportunities,
+  isLoading = false,
+  isPopupFallback,
+  onChangeFilters,
+  onResetFilters,
+  onRefresh,
+}: OverlayContentProps) {
+  const [isConfigOpen, setIsConfigOpen] = useState(false);
+
+  const buyModeLabel = filters.buySide === 'direct' ? 'Compra Direta' : 'Ordem de Compra';
+  const sellModeLabel = filters.sellSide === 'direct' ? 'Venda Direta' : 'Ordem de Venda';
+  const visibleOpportunities = opportunities.slice(0, OVERLAY_MAX_ITEMS);
+  const hiddenOverflowCount = Math.max(0, opportunities.length - visibleOpportunities.length);
+
+  return (
+    <div className="flex h-screen flex-col bg-[#0B0F19] text-xs text-[#F8FAFC]">
+      <header className="shrink-0 border-b border-[#1F2937] bg-[#111827] px-3.5 py-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-extrabold tracking-tight text-[#F8FAFC]">
+              SILVER<span className="text-[#F59E0B]">MAKER</span>
+            </span>
+            <span className="rounded border border-[#10B981]/35 bg-[#10B981]/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#10B981] tabular-nums">
+              {formatSilver(opportunities.length)} flips
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {onRefresh && (
+              <button
+                type="button"
+                onClick={onRefresh}
+                disabled={isLoading}
+                title="Atualizar cotações"
+                className="inline-flex h-7 w-7 items-center justify-center rounded border border-[#1F2937] bg-[#0B0F19] text-xs text-[#94A3B8] transition-colors hover:bg-[#1E293B] hover:text-[#F8FAFC] disabled:opacity-40"
+              >
+                {isLoading ? '…' : '↻'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsConfigOpen((prev) => !prev)}
+              aria-expanded={isConfigOpen}
+              className={`inline-flex h-7 items-center gap-1.5 rounded border px-2.5 text-[11px] font-semibold transition-colors ${
+                isConfigOpen
+                  ? 'border-[#F59E0B] bg-[#F59E0B]/15 text-[#F59E0B]'
+                  : 'border-[#1F2937] bg-[#0B0F19] text-[#F8FAFC] hover:border-[#F59E0B]/50 hover:bg-[#1E293B]'
+              }`}
+            >
+              <ConfigSlidersIcon />
+              <span>Config</span>
+            </button>
+          </div>
+        </div>
+
+        <p className="mt-1.5 truncate text-[11px] text-[#94A3B8]">
+          <strong className="text-[#F8FAFC]">{filters.buyCity}</strong> [{buyModeLabel}] →{' '}
+          <strong className="text-[#F59E0B]">{filters.sellCity}</strong> [{sellModeLabel}]
+        </p>
+
+        {isPopupFallback && (
+          <p className="mt-1.5 rounded border border-[#1F2937] bg-[#0B0F19] px-2 py-1 text-[10px] text-[#94A3B8]">
+            Fixar sempre no topo (PowerToys): <strong className="font-mono text-[#F59E0B]">Win + Ctrl + T</strong>
+          </p>
+        )}
+      </header>
+
+      {isConfigOpen && (
+        <OverlayConfigDrawer
+          filters={filters}
+          isLoading={isLoading}
+          onChange={onChangeFilters}
+          onReset={onResetFilters}
+          onClose={() => setIsConfigOpen(false)}
+        />
+      )}
+
+      <div className="flex-1 divide-y divide-[#1F2937] overflow-y-auto">
+        {isLoading && opportunities.length === 0 ? (
+          <div className="p-8 text-center text-xs text-[#94A3B8]">Carregando oportunidades...</div>
+        ) : opportunities.length === 0 ? (
+          <div className="flex flex-col items-center justify-center px-6 py-10 text-center">
+            <p className="text-xs font-semibold text-[#F8FAFC]">Nenhuma oferta lucrativa para os filtros escolhidos</p>
+            <p className="mt-1 text-[11px] text-[#94A3B8]">Ajuste a rota, margem máxima/mínima ou o filtro Anti-Outlier.</p>
+            <button type="button" onClick={() => setIsConfigOpen(true)} className="mt-3.5 inline-flex items-center gap-1.5 rounded border border-[#F59E0B]/60 bg-[#111827] px-3 py-1.5 text-xs font-semibold text-[#F59E0B] hover:bg-[#1E293B]">
+              <ConfigSlidersIcon />
+              <span>Abrir Config</span>
+            </button>
+          </div>
+        ) : (
+          <>
+            {visibleOpportunities.map((opp) => {
+              const buyAge = AGE_STYLES[opp.buy_alert_level];
+              const sellAge = AGE_STYLES[opp.sell_alert_level];
+              return (
+                <article key={opp.id} className="px-3.5 py-2.5 transition-colors hover:bg-[#1E293B]/70">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <CopyItemButton itemName={opp.name_pt} itemId={opp.item_id} enchantment={opp.enchantment} tier={opp.tier} quality={opp.quality} />
+                    </div>
+                    <div className="shrink-0 text-right font-mono tabular-nums">
+                      <span className="inline-block rounded border border-[#10B981]/30 bg-[#10B981]/10 px-2 py-0.5 text-xs font-bold text-[#10B981]">
+                        {formatMarginPercent(opp.profit_margin)}
+                      </span>
+                      <div className="mt-1 text-[11px] font-semibold text-[#10B981]">{formatProfitSilver(opp.profit)}</div>
+                    </div>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2 rounded border border-[#1F2937] bg-[#111827]/80 px-2.5 py-1.5 font-mono text-[11px] tabular-nums">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[#94A3B8]">C: <strong className="text-[#F8FAFC]">{formatSilver(opp.buy_price)}</strong></span>
+                      <span className={`inline-flex items-center gap-1 text-[10px] ${buyAge.text}`}><span className={`h-1.5 w-1.5 rounded-full ${buyAge.dot}`} />{formatRelativeTime(opp.buy_price_date)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-1 border-l border-[#1F2937] pl-2">
+                      <span className="text-[#94A3B8]">V: <strong className="text-[#F8FAFC]">{formatSilver(opp.sell_price)}</strong></span>
+                      <span className={`inline-flex items-center gap-1 text-[10px] ${sellAge.text}`}><span className={`h-1.5 w-1.5 rounded-full ${sellAge.dot}`} />{formatRelativeTime(opp.sell_price_date)}</span>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+            {hiddenOverflowCount > 0 && (
+              <div className="bg-[#111827] px-3.5 py-2.5 text-center text-[11px] text-[#94A3B8] tabular-nums">
+                Exibindo o <strong className="text-[#F8FAFC]">top {OVERLAY_MAX_ITEMS}</strong> de{' '}
+                <strong className="text-[#F8FAFC]">{formatSilver(opportunities.length)}</strong> ofertas (+{formatSilver(hiddenOverflowCount)} na tabela principal).
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -2,8 +2,9 @@
 
 import { useMemo, useState, useSyncExternalStore, type DragEvent, type ReactNode } from 'react';
 import { CopyItemButton } from '@/components/CopyItemButton';
+import { TablePagination } from '@/components/TablePagination';
 import { formatMarginPercent, formatProfitSilver, formatRelativeTime, formatSilver } from '@/lib/formatters';
-import type { FlipOpportunity, QuoteAlertLevel } from '@/types/market';
+import type { FlipOpportunity, FlipPageSize, QuoteAlertLevel } from '@/types/market';
 
 export type FlipColumnId = 'item' | 'buy' | 'margin' | 'sell' | 'profit';
 type SortDirection = 'desc' | 'asc';
@@ -12,6 +13,7 @@ export interface FlipTableProps {
   opportunities: FlipOpportunity[];
   activeItemCount: number;
   isLoading: boolean;
+  resetToken: string;
   onOpenItemManager: () => void;
 }
 
@@ -26,6 +28,7 @@ const AGE_COLORS: Record<QuoteAlertLevel, { dot: string; text: string }> = {
 };
 const columnListeners = new Set<() => void>();
 let fallbackColumnsJson: string | null = null;
+
 function subscribeColumns(cb: () => void): () => void {
   columnListeners.add(cb);
   window.addEventListener('storage', cb);
@@ -61,11 +64,7 @@ function compareRows(a: FlipOpportunity, b: FlipOpportunity, key: FlipColumnId):
 
 function renderCell(col: FlipColumnId, opp: FlipOpportunity): ReactNode {
   if (col === 'item') {
-    return (
-      <td key={col} className="px-5 py-3 text-left">
-        <CopyItemButton itemName={opp.name_pt} itemId={opp.item_id} tier={opp.tier} enchantment={opp.enchantment} quality={opp.quality} />
-      </td>
-    );
+    return <td key={col} className="px-5 py-3 text-left"><CopyItemButton itemName={opp.name_pt} itemId={opp.item_id} tier={opp.tier} enchantment={opp.enchantment} quality={opp.quality} /></td>;
   }
   if (col === 'buy' || col === 'sell') {
     const isBuy = col === 'buy';
@@ -73,42 +72,39 @@ function renderCell(col: FlipColumnId, opp: FlipOpportunity): ReactNode {
     return (
       <td key={col} className="px-4 py-3 text-center tabular-nums">
         <div className="font-mono text-sm font-semibold text-[#F8FAFC]">{formatSilver(isBuy ? opp.buy_price : opp.sell_price)}</div>
-        <div className={`mt-1 inline-flex items-center justify-center gap-1.5 font-mono text-[11px] ${age.text}`}>
-          <span className={`h-1.5 w-1.5 rounded-full ${age.dot}`} />
-          <span>{formatRelativeTime(isBuy ? opp.buy_price_date : opp.sell_price_date)}</span>
-        </div>
+        <div className={`mt-1 inline-flex items-center justify-center gap-1.5 font-mono text-[11px] ${age.text}`}><span className={`h-1.5 w-1.5 rounded-full ${age.dot}`} /><span>{formatRelativeTime(isBuy ? opp.buy_price_date : opp.sell_price_date)}</span></div>
       </td>
     );
   }
   if (col === 'margin') {
-    return (
-      <td key={col} className="px-4 py-3 text-center tabular-nums">
-        <span className="inline-block rounded border border-[#10B981]/30 bg-[#10B981]/10 px-2.5 py-1 font-mono text-sm font-bold text-[#10B981]">
-          {formatMarginPercent(opp.profit_margin)}
-        </span>
-      </td>
-    );
+    return <td key={col} className="px-4 py-3 text-center tabular-nums"><span className="inline-block rounded border border-[#10B981]/30 bg-[#10B981]/10 px-2.5 py-1 font-mono text-sm font-bold text-[#10B981]">{formatMarginPercent(opp.profit_margin)}</span></td>;
   }
   return <td key={col} className="px-4 py-3 text-center font-mono text-sm font-bold text-[#10B981] tabular-nums">{formatProfitSilver(opp.profit)}</td>;
 }
 
-/**
- * Tabela desktop de Melhores Ofertas com 5 colunas móveis (Drag & Drop em `localStorage`)
- * e ordenação clicável iniciando em `desc` (padrão: `Margem` maior -> menor).
- */
-export function FlipTable({ opportunities, activeItemCount, isLoading, onOpenItemManager }: FlipTableProps) {
+export function FlipTable({ opportunities, activeItemCount, isLoading, resetToken, onOpenItemManager }: FlipTableProps) {
   const columnsRaw = useSyncExternalStore(subscribeColumns, getColumnsSnapshot, () => DEFAULT_COLUMNS_JSON);
   const columnOrder = useMemo(() => parseColumns(columnsRaw), [columnsRaw]);
   const [sortKey, setSortKey] = useState<FlipColumnId>('margin');
   const [sortDir, setSortDir] = useState<SortDirection>('desc');
+  const [pageSize, setPageSize] = useState<FlipPageSize>(50);
+  const [pageState, setPageState] = useState<{ key: string; page: number }>({ key: '', page: 1 });
   const [dragCol, setDragCol] = useState<FlipColumnId | null>(null);
   const [overCol, setOverCol] = useState<FlipColumnId | null>(null);
 
+  const scopeKey = `${resetToken}|${sortKey}|${sortDir}|${pageSize}`;
   const sortedRows = useMemo(() => {
     const copy = [...opportunities];
     copy.sort((a, b) => (sortDir === 'desc' ? -1 : 1) * compareRows(a, b, sortKey));
     return copy;
   }, [opportunities, sortKey, sortDir]);
+
+  const totalPages = Math.max(1, Math.ceil(sortedRows.length / pageSize));
+  const currentPage = pageState.key === scopeKey ? Math.min(pageState.page, totalPages) : 1;
+  const visibleRows = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return sortedRows.slice(start, start + pageSize);
+  }, [sortedRows, currentPage, pageSize]);
 
   const handleSort = (col: FlipColumnId) => {
     if (col === sortKey) setSortDir((prev) => (prev === 'desc' ? 'asc' : 'desc'));
@@ -133,17 +129,13 @@ export function FlipTable({ opportunities, activeItemCount, isLoading, onOpenIte
       <section aria-label="Carregando oportunidades" className="sm-surface-card divide-y divide-[#1F2937]">
         {[0, 1, 2, 3, 4, 5].map((row) => (
           <div key={row} className="flex animate-pulse items-center justify-between px-5 py-3.5">
-            <div className="flex items-center gap-3">
-              <div className="h-11 w-11 rounded-md bg-[#1E293B]" />
-              <div className="space-y-2"><div className="h-3.5 w-48 rounded bg-[#1E293B]" /><div className="h-3 w-28 rounded bg-[#1F2937]" /></div>
-            </div>
+            <div className="flex items-center gap-3"><div className="h-11 w-11 rounded-md bg-[#1E293B]" /><div className="space-y-2"><div className="h-3.5 w-48 rounded bg-[#1E293B]" /><div className="h-3 w-28 rounded bg-[#1F2937]" /></div></div>
             <div className="h-4 w-72 rounded bg-[#1E293B]" />
           </div>
         ))}
       </section>
     );
   }
-
   if (activeItemCount === 0) {
     return (
       <section className="sm-surface-card flex flex-col items-center justify-center px-6 py-14 text-center">
@@ -153,12 +145,11 @@ export function FlipTable({ opportunities, activeItemCount, isLoading, onOpenIte
       </section>
     );
   }
-
   if (opportunities.length === 0) {
     return (
       <section className="sm-surface-card flex flex-col items-center justify-center px-6 py-14 text-center">
-        <p className="text-base font-semibold text-[#F8FAFC]">Nenhuma rota gerou lucro positivo para os filtros atuais</p>
-        <p className="mt-1.5 max-w-lg text-xs text-[#94A3B8]">Tente alternar entre Compra/Venda Direta e Ordem, reduzir a margem mínima ou ampliar a idade máxima do preço.</p>
+        <p className="text-base font-semibold text-[#F8FAFC]">Nenhuma rota confiável gerou lucro positivo para os filtros atuais</p>
+        <p className="mt-1.5 max-w-lg text-xs text-[#94A3B8]">Ajuste a margem mínima/máxima, modalidade de ordem, qualidade ou desligue temporariamente o Anti-Outlier.</p>
       </section>
     );
   }
@@ -187,9 +178,16 @@ export function FlipTable({ opportunities, activeItemCount, isLoading, onOpenIte
               })}
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#1F2937]">{sortedRows.map((opp) => <tr key={opp.id} className="sm-interactive-row">{columnOrder.map((col) => renderCell(col, opp))}</tr>)}</tbody>
+          <tbody className="divide-y divide-[#1F2937]">{visibleRows.map((opp) => <tr key={opp.id} className="sm-interactive-row">{columnOrder.map((col) => renderCell(col, opp))}</tr>)}</tbody>
         </table>
       </div>
+      <TablePagination
+        currentPage={currentPage}
+        pageSize={pageSize}
+        totalItems={sortedRows.length}
+        onPageChange={(page) => setPageState({ key: scopeKey, page })}
+        onPageSizeChange={(size) => { setPageSize(size); setPageState({ key: `${resetToken}|${sortKey}|${sortDir}|${size}`, page: 1 }); }}
+      />
     </section>
   );
 }

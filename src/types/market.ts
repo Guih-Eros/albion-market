@@ -44,6 +44,12 @@ export type OrderSide = 'direct' | 'order';
  */
 export type QuoteAlertLevel = 'fresh' | 'warning' | 'stale';
 
+/** Filtro de qualidade da tabela de ofertas (`q1-3` oculta Excelente e Obra-prima). */
+export type QualityFilterOption = 'all' | 'q1-3' | 1 | 2 | 3 | 4 | 5;
+
+/** Opções de paginação de ofertas da tabela principal. */
+export type FlipPageSize = 25 | 50 | 100;
+
 /** Rótulos em português para os 5 níveis de qualidade do Albion Online. */
 export const QUALITY_LABELS: Record<number, string> = {
   1: 'Normal',
@@ -96,7 +102,7 @@ export interface MarketPrice {
   updated_at: string;
 }
 
-/** Estado completo dos filtros da tabela principal de Market Flip. */
+/** Estado completo dos filtros da tabela principal de Market Flip e Anti-Outlier. */
 export interface FlipFilterState {
   buyCity: RealCity;
   buySide: OrderSide;
@@ -105,8 +111,11 @@ export interface FlipFilterState {
   search: string;
   tier: number | 'all';
   enchantment: number | 'all';
-  quality: number | 'all';
+  quality: QualityFilterOption;
+  excludeHighQuality: boolean;
   minMargin: number;
+  maxMarginPercent: number | null;
+  antiOutlierEnabled: boolean;
   maxAgeHours: number | 'all';
 }
 

@@ -6,6 +6,7 @@ import {
   REAL_CITIES,
   type FlipFilterState,
   type OrderSide,
+  type QualityFilterOption,
   type RealCity,
   type SellCity,
 } from '@/types/market';
@@ -21,6 +22,13 @@ export interface FlipFilterBarProps {
 const TIERS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 const ENCHANTS = [0, 1, 2, 3, 4] as const;
 const QUALITIES = [1, 2, 3, 4, 5] as const;
+const MAX_MARGIN_OPTIONS = [
+  { label: '100%', value: '100' },
+  { label: '150%', value: '150' },
+  { label: '200%', value: '200' },
+  { label: '300%', value: '300' },
+  { label: 'Sem limite', value: 'none' },
+] as const;
 const MAX_AGE_OPTIONS = [
   { label: 'Qualquer idade', value: 'all' },
   { label: 'Até 1 h', value: 1 },
@@ -35,12 +43,14 @@ const FIELD_CLS =
 const LABEL_CLS = 'block text-[11px] font-medium text-[#94A3B8]';
 const ROUTE_LABEL_CLS = 'block text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]';
 
-function SideToggle({
-  value,
-  directLabel,
-  orderLabel,
-  onSelect,
-}: {
+function parseQualityValue(raw: string): Pick<FlipFilterState, 'quality' | 'excludeHighQuality'> {
+  if (raw === 'q1-3') return { quality: 'q1-3', excludeHighQuality: true };
+  if (raw === 'all') return { quality: 'all', excludeHighQuality: false };
+  const num = Number(raw) as QualityFilterOption;
+  return { quality: num, excludeHighQuality: false };
+}
+
+function SideToggle({ value, directLabel, orderLabel, onSelect }: {
   value: OrderSide;
   directLabel: string;
   orderLabel: string;
@@ -65,16 +75,12 @@ function SideToggle({
 }
 
 /**
- * Barra de filtros de rota (`Origem` / `Destino`) e refino rápido da tabela de ofertas.
- * Regra estrita: `Origem` lista somente as 7 cidades reais (nunca `Black Market`).
+ * Barra de filtros de rota (`Origem` / `Destino`), refino rápido e proteção Anti-Outlier.
  */
-export function FlipFilterBar({
-  filters,
-  isLoading,
-  onChange,
-  onReset,
-  onRefresh,
-}: FlipFilterBarProps) {
+export function FlipFilterBar({ filters, isLoading, onChange, onReset, onRefresh }: FlipFilterBarProps) {
+  const qualityValue = filters.excludeHighQuality && filters.quality === 'all' ? 'q1-3' : String(filters.quality);
+  const maxMarginValue = filters.maxMarginPercent === null ? 'none' : String(filters.maxMarginPercent);
+
   return (
     <section aria-label="Filtros de rota e arbitragem" className="sm-surface-card space-y-4 p-5">
       <div className="flex items-end justify-between border-b border-[#1F2937] pb-4">
@@ -82,21 +88,11 @@ export function FlipFilterBar({
           <div className="flex items-end gap-2.5">
             <div className="w-44">
               <label htmlFor="select-buy-city" className={ROUTE_LABEL_CLS}>Origem</label>
-              <select
-                id="select-buy-city"
-                value={filters.buyCity}
-                onChange={(e) => onChange({ buyCity: e.target.value as RealCity })}
-                className={FIELD_CLS}
-              >
+              <select id="select-buy-city" value={filters.buyCity} onChange={(e) => onChange({ buyCity: e.target.value as RealCity })} className={FIELD_CLS}>
                 {REAL_CITIES.map((city) => <option key={city} value={city}>{city}</option>)}
               </select>
             </div>
-            <SideToggle
-              value={filters.buySide}
-              directLabel="Compra Direta"
-              orderLabel="Ordem de Compra"
-              onSelect={(buySide) => onChange({ buySide })}
-            />
+            <SideToggle value={filters.buySide} directLabel="Compra Direta" orderLabel="Ordem de Compra" onSelect={(buySide) => onChange({ buySide })} />
           </div>
 
           <span aria-hidden="true" className="pb-2 font-mono text-sm text-[#F59E0B]">→</span>
@@ -104,59 +100,45 @@ export function FlipFilterBar({
           <div className="flex items-end gap-2.5">
             <div className="w-48">
               <label htmlFor="select-sell-city" className={ROUTE_LABEL_CLS}>Destino</label>
-              <select
-                id="select-sell-city"
-                value={filters.sellCity}
-                onChange={(e) => onChange({ sellCity: e.target.value as SellCity })}
-                className={FIELD_CLS}
-              >
+              <select id="select-sell-city" value={filters.sellCity} onChange={(e) => onChange({ sellCity: e.target.value as SellCity })} className={FIELD_CLS}>
                 {ALL_SELL_CITIES.map((city) => <option key={city} value={city}>{city}</option>)}
               </select>
             </div>
-            <SideToggle
-              value={filters.sellSide}
-              directLabel="Venda Direta"
-              orderLabel="Ordem de Venda"
-              onSelect={(sellSide) => onChange({ sellSide })}
-            />
+            <SideToggle value={filters.sellSide} directLabel="Venda Direta" orderLabel="Ordem de Venda" onSelect={(sellSide) => onChange({ sellSide })} />
           </div>
         </div>
 
         <div className="flex items-center gap-2">
           <button
-            id="btn-refresh-prices"
+            id="btn-toggle-anti-outlier"
             type="button"
-            onClick={onRefresh}
-            disabled={isLoading}
-            title="Atualizar cotações"
-            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-[#1F2937] bg-[#0B0F19] px-3.5 text-xs font-medium text-[#F8FAFC] transition-colors hover:bg-[#1E293B] disabled:opacity-50"
+            aria-pressed={filters.antiOutlierEnabled}
+            onClick={() => onChange({ antiOutlierEnabled: !filters.antiOutlierEnabled })}
+            title="Bloqueia preços acima de 3x da mediana das cidades reais e distorções Q4/Q5 > 2.5x da base Q1–Q3"
+            className={`inline-flex h-9 items-center gap-2 rounded-md border px-3 text-xs font-semibold transition-colors ${
+              filters.antiOutlierEnabled
+                ? 'border-[#10B981]/50 bg-[#10B981]/15 text-[#10B981] hover:bg-[#10B981]/25'
+                : 'border-[#1F2937] bg-[#0B0F19] text-[#94A3B8] hover:bg-[#1E293B] hover:text-[#F8FAFC]'
+            }`}
           >
+            <span className={`h-2 w-2 rounded-full ${filters.antiOutlierEnabled ? 'bg-[#10B981]' : 'bg-[#94A3B8]/50'}`} />
+            <span>{filters.antiOutlierEnabled ? 'Anti-Outlier: Ativo' : 'Anti-Outlier: Off'}</span>
+          </button>
+
+          <button id="btn-refresh-prices" type="button" onClick={onRefresh} disabled={isLoading} title="Atualizar cotações" className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-[#1F2937] bg-[#0B0F19] px-3 text-xs font-medium text-[#F8FAFC] transition-colors hover:bg-[#1E293B] disabled:opacity-50">
             <span>{isLoading ? '...' : '↻'}</span>
             <span>Atualizar</span>
           </button>
-          <button
-            id="btn-reset-filters"
-            type="button"
-            onClick={onReset}
-            title="Limpar filtros"
-            className="inline-flex h-9 items-center justify-center rounded-md border border-[#1F2937] bg-[#0B0F19] px-3.5 text-xs font-medium text-[#94A3B8] transition-colors hover:bg-[#1E293B] hover:text-[#F8FAFC]"
-          >
+          <button id="btn-reset-filters" type="button" onClick={onReset} title="Limpar filtros" className="inline-flex h-9 items-center justify-center rounded-md border border-[#1F2937] bg-[#0B0F19] px-3 text-xs font-medium text-[#94A3B8] transition-colors hover:bg-[#1E293B] hover:text-[#F8FAFC]">
             Limpar
           </button>
         </div>
       </div>
 
       <div className="grid grid-cols-12 items-end gap-3">
-        <div className="col-span-4">
+        <div className="col-span-3">
           <label htmlFor="input-flip-search" className={LABEL_CLS}>Buscar Item</label>
-          <input
-            id="input-flip-search"
-            type="text"
-            value={filters.search}
-            onChange={(e) => onChange({ search: e.target.value })}
-            placeholder="Ex.: Capuz de Clérigo, Cleric Cowl..."
-            className={`${FIELD_CLS} placeholder-[#94A3B8]/60`}
-          />
+          <input id="input-flip-search" type="text" value={filters.search} onChange={(e) => onChange({ search: e.target.value })} placeholder="Ex.: Capuz de Clérigo, Cleric Cowl..." className={`${FIELD_CLS} placeholder-[#94A3B8]/60`} />
         </div>
         <div className="col-span-1">
           <label htmlFor="select-tier" className={LABEL_CLS}>Tier</label>
@@ -165,23 +147,30 @@ export function FlipFilterBar({
             {TIERS.map((t) => <option key={t} value={t}>T{t}</option>)}
           </select>
         </div>
-        <div className="col-span-2">
-          <label htmlFor="select-enchantment" className={LABEL_CLS}>Encantamento</label>
+        <div className="col-span-1">
+          <label htmlFor="select-enchantment" className={LABEL_CLS}>Encant.</label>
           <select id="select-enchantment" value={String(filters.enchantment)} onChange={(e) => onChange({ enchantment: e.target.value === 'all' ? 'all' : Number(e.target.value) })} className={FIELD_CLS}>
-            <option value="all">Todos (.0–.4)</option>
+            <option value="all">Todos</option>
             {ENCHANTS.map((enc) => <option key={enc} value={enc}>.{enc}</option>)}
           </select>
         </div>
-        <div className="col-span-2">
+        <div className="col-span-3">
           <label htmlFor="select-quality" className={LABEL_CLS}>Qualidade</label>
-          <select id="select-quality" value={String(filters.quality)} onChange={(e) => onChange({ quality: e.target.value === 'all' ? 'all' : Number(e.target.value) })} className={FIELD_CLS}>
+          <select id="select-quality" value={qualityValue} onChange={(e) => onChange(parseQualityValue(e.target.value))} className={FIELD_CLS}>
+            <option value="q1-3">Q1–Q3 (Sem Excelente/Obra-prima)</option>
             <option value="all">Todas (1–5)</option>
             {QUALITIES.map((q) => <option key={q} value={q}>{q} • {QUALITY_LABELS[q]}</option>)}
           </select>
         </div>
         <div className="col-span-1">
-          <label htmlFor="input-min-margin" className={LABEL_CLS}>Margem %</label>
+          <label htmlFor="input-min-margin" className={LABEL_CLS}>Margem Mín %</label>
           <input id="input-min-margin" type="number" min={0} step={1} value={filters.minMargin} onChange={(e) => onChange({ minMargin: Math.max(0, Number(e.target.value) || 0) })} className={`${FIELD_CLS} tabular-nums`} />
+        </div>
+        <div className="col-span-1">
+          <label htmlFor="select-max-margin" className={LABEL_CLS}>Margem Máx %</label>
+          <select id="select-max-margin" value={maxMarginValue} onChange={(e) => onChange({ maxMarginPercent: e.target.value === 'none' ? null : Number(e.target.value) })} className={`${FIELD_CLS} tabular-nums`}>
+            {MAX_MARGIN_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+          </select>
         </div>
         <div className="col-span-2">
           <label htmlFor="select-max-age" className={LABEL_CLS}>Idade Máx. Preço</label>

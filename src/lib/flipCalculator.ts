@@ -1,4 +1,5 @@
 import { getQuoteAlertLevel, parseUtcTimestamp } from '@/lib/formatters';
+import { buildOutlierReferenceIndex, isReliableOpportunity } from '@/lib/outlierFilter';
 import type {
   CatalogItem,
   FlipFilterState,
@@ -17,8 +18,11 @@ export const DEFAULT_FLIP_FILTERS: FlipFilterState = {
   search: '',
   tier: 'all',
   enchantment: 'all',
-  quality: 'all',
+  quality: 'q1-3',
+  excludeHighQuality: true,
   minMargin: 0,
+  maxMarginPercent: 200,
+  antiOutlierEnabled: true,
   maxAgeHours: 'all',
 };
 
@@ -68,24 +72,27 @@ export function pickOldestQuoteDate(
 }
 
 /**
- * Cruza itens ativos (`is_active = true`) com `market_prices`, calcula lucro unitário
- * bruto e margem percentual, aplica todos os filtros e ordena por maior margem decrescente.
+ * Cruza itens ativos (`is_active = true`, `is_hidden = false`) com `market_prices` em O(N),
+ * aplica filtro de qualidade (`excludeHighQuality` / `q1-3`), proteção Anti-Outlier
+ * (`isReliableOpportunity`) e ordena pela maior margem decrescente.
  */
-export function calculateFlipOpportunities(
+export function calculateFlips(
   catalogItems: CatalogItem[],
   marketPrices: MarketPrice[],
   filters: FlipFilterState,
   nowMs: number = Date.now()
 ): FlipOpportunity[] {
-  // Regra crítica de domínio: Black Market jamais pode operar como origem de compra
   if ((filters.buyCity as string) === 'Black Market') {
     return [];
   }
 
   const normalizedQuery = normalizeSearchText(filters.search);
   const minMarginValue = Number.isFinite(filters.minMargin) ? filters.minMargin : 0;
+  const skipHighQuality = filters.excludeHighQuality || filters.quality === 'q1-3';
 
   const eligibleItems = new Map<string, CatalogItem>();
+  const eligibleIds = new Set<string>();
+
   for (const item of catalogItems) {
     if (!item.is_active || item.is_hidden) continue;
     if (filters.tier !== 'all' && item.tier !== filters.tier) continue;
@@ -97,26 +104,23 @@ export function calculateFlipOpportunities(
     }
 
     eligibleItems.set(item.item_id, item);
+    eligibleIds.add(item.item_id);
   }
 
-  if (eligibleItems.size === 0) {
-    return [];
-  }
+  if (eligibleItems.size === 0) return [];
 
+  const outlierIndex = buildOutlierReferenceIndex(marketPrices, eligibleIds);
   const buyMap = new Map<string, MarketPrice>();
   const sellMap = new Map<string, MarketPrice>();
 
   for (const row of marketPrices) {
-    if (!eligibleItems.has(row.item_id)) continue;
-    if (filters.quality !== 'all' && row.quality !== filters.quality) continue;
+    if (!eligibleIds.has(row.item_id)) continue;
+    if (skipHighQuality && (row.quality === 4 || row.quality === 5)) continue;
+    if (typeof filters.quality === 'number' && row.quality !== filters.quality) continue;
 
     const compositeKey = `${row.item_id}|${row.quality}`;
-    if (row.city === filters.buyCity) {
-      buyMap.set(compositeKey, row);
-    }
-    if (row.city === filters.sellCity) {
-      sellMap.set(compositeKey, row);
-    }
+    if (row.city === filters.buyCity) buyMap.set(compositeKey, row);
+    if (row.city === filters.sellCity) sellMap.set(compositeKey, row);
   }
 
   const opportunities: FlipOpportunity[] = [];
@@ -130,7 +134,6 @@ export function calculateFlipOpportunities(
 
     const buyQuote = extractBuyQuote(buyRow, filters.buySide);
     const sellQuote = extractSellQuote(sellRow, filters.sellSide);
-
     if (buyQuote.price <= 0 || sellQuote.price <= 0) continue;
 
     const profit = sellQuote.price - buyQuote.price;
@@ -139,12 +142,27 @@ export function calculateFlipOpportunities(
     const profitMargin = (profit / buyQuote.price) * 100;
     if (profitMargin < minMarginValue) continue;
 
-    const { oldestIso, oldestTimestampMs } = pickOldestQuoteDate(buyQuote.date, sellQuote.date);
+    if (
+      !isReliableOpportunity({
+        itemId: item.item_id,
+        quality: buyRow.quality,
+        buyCity: filters.buyCity,
+        sellCity: filters.sellCity,
+        buyPrice: buyQuote.price,
+        sellPrice: sellQuote.price,
+        marginPercent: profitMargin,
+        maxMarginPercent: filters.maxMarginPercent,
+        antiOutlierEnabled: filters.antiOutlierEnabled,
+        index: outlierIndex,
+      })
+    ) {
+      continue;
+    }
 
+    const { oldestIso, oldestTimestampMs } = pickOldestQuoteDate(buyQuote.date, sellQuote.date);
     if (filters.maxAgeHours !== 'all') {
       if (oldestTimestampMs === null) continue;
-      const ageMs = Math.max(0, nowMs - oldestTimestampMs);
-      if (ageMs > filters.maxAgeHours * HOUR_IN_MS) continue;
+      if (Math.max(0, nowMs - oldestTimestampMs) > filters.maxAgeHours * HOUR_IN_MS) continue;
     }
 
     opportunities.push({
@@ -178,3 +196,5 @@ export function calculateFlipOpportunities(
   opportunities.sort((a, b) => b.profit_margin - a.profit_margin || b.profit - a.profit);
   return opportunities;
 }
+
+export const calculateFlipOpportunities = calculateFlips;

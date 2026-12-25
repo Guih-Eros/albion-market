@@ -1,10 +1,9 @@
 import { getRuntimeSupabaseClient } from '@/lib/supabase';
-import type {
-  CatalogItem,
-  CatalogStatusFilter,
-  MarketPrice,
-  RealCity,
-  SellCity,
+import {
+  ALL_SELL_CITIES,
+  type CatalogItem,
+  type CatalogStatusFilter,
+  type MarketPrice,
 } from '@/types/market';
 
 export interface ActiveMarketSnapshot {
@@ -33,12 +32,10 @@ export interface CatalogPageResult {
 
 /**
  * Busca todos os itens ativos e visíveis (`is_active = true`, `is_hidden = false`)
- * paginando de 1000 em 1000 e carrega `market_prices` para as cidades da rota.
+ * e carrega `market_prices` em todas as cidades (`ALL_SELL_CITIES`) em lotes seguros
+ * para permitir cálculo exato da mediana das 7 Cidades Reais e troca instantânea de rota.
  */
-export async function fetchActiveMarketSnapshot(
-  buyCity: RealCity,
-  sellCity: SellCity
-): Promise<ActiveMarketSnapshot> {
+export async function fetchActiveMarketSnapshot(): Promise<ActiveMarketSnapshot> {
   const fetchedAtIso = new Date().toISOString();
   const client = getRuntimeSupabaseClient();
 
@@ -49,7 +46,8 @@ export async function fetchActiveMarketSnapshot(
       prices: [],
       isConfigured: false,
       fetchedAtIso,
-      errorMessage: 'Configure NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY para carregar dados reais.',
+      errorMessage:
+        'Configure NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY para carregar dados reais.',
     };
   }
 
@@ -81,11 +79,18 @@ export async function fetchActiveMarketSnapshot(
     const totalCatalogCount = countResult.count ?? activeItems.length;
 
     if (activeItems.length === 0) {
-      return { totalCatalogCount, activeItems: [], prices: [], isConfigured: true, fetchedAtIso, errorMessage: null };
+      return {
+        totalCatalogCount,
+        activeItems: [],
+        prices: [],
+        isConfigured: true,
+        fetchedAtIso,
+        errorMessage: null,
+      };
     }
 
-    const cities = buyCity === sellCity ? [buyCity] : [buyCity, sellCity];
-    const batchSize = 80;
+    // 22 itens * 8 locais * 5 qualidades = máx 880 linhas (< limite 1000 do PostgREST)
+    const batchSize = 22;
     const batches: string[][] = [];
     for (let i = 0; i < activeItems.length; i += batchSize) {
       batches.push(activeItems.slice(i, i + batchSize).map((item) => item.item_id));
@@ -96,7 +101,7 @@ export async function fetchActiveMarketSnapshot(
         const { data, error } = await client
           .from('market_prices')
           .select('*')
-          .in('city', cities)
+          .in('city', [...ALL_SELL_CITIES])
           .in('item_id', itemIds)
           .limit(1000);
         if (error) throw new Error(error.message);

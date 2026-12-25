@@ -6,7 +6,7 @@ import { FlipTable } from '@/components/FlipTable';
 import { Header } from '@/components/Header';
 import { ItemManagerModal } from '@/components/ItemManagerModal';
 import { OverlayLauncher } from '@/components/OverlayLauncher';
-import { calculateFlipOpportunities, DEFAULT_FLIP_FILTERS } from '@/lib/flipCalculator';
+import { calculateFlips, DEFAULT_FLIP_FILTERS } from '@/lib/flipCalculator';
 import { formatMarginPercent, formatRelativeTime, formatSilver } from '@/lib/formatters';
 import { fetchActiveMarketSnapshot, type ActiveMarketSnapshot } from '@/lib/marketApi';
 import type { FlipFilterState } from '@/types/market';
@@ -17,19 +17,16 @@ export default function HomePage() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isManagerOpen, setIsManagerOpen] = useState<boolean>(false);
 
-  const loadSnapshot = useCallback(
-    async (buyCity = filters.buyCity, sellCity = filters.sellCity) => {
-      setIsLoading(true);
-      const result = await fetchActiveMarketSnapshot(buyCity, sellCity);
-      setSnapshot(result);
-      setIsLoading(false);
-    },
-    [filters.buyCity, filters.sellCity]
-  );
+  const loadSnapshot = useCallback(async () => {
+    setIsLoading(true);
+    const result = await fetchActiveMarketSnapshot();
+    setSnapshot(result);
+    setIsLoading(false);
+  }, []);
 
   useEffect(() => {
     let active = true;
-    fetchActiveMarketSnapshot(filters.buyCity, filters.sellCity).then((result) => {
+    fetchActiveMarketSnapshot().then((result) => {
       if (!active) return;
       setSnapshot(result);
       setIsLoading(false);
@@ -37,37 +34,29 @@ export default function HomePage() {
     return () => {
       active = false;
     };
-  }, [filters.buyCity, filters.sellCity]);
+  }, []);
 
   const opportunities = useMemo(() => {
     if (!snapshot) return [];
-    return calculateFlipOpportunities(snapshot.activeItems, snapshot.prices, filters);
+    return calculateFlips(snapshot.activeItems, snapshot.prices, filters);
   }, [snapshot, filters]);
 
+  const filterResetToken = useMemo(() => JSON.stringify(filters), [filters]);
   const topMargin = opportunities.length > 0 ? opportunities[0].profit_margin : null;
   const activeCount = snapshot?.activeItems.length ?? 0;
   const totalCatalog = snapshot?.totalCatalogCount ?? 0;
 
-  const handleFilterChange = (patch: Partial<FlipFilterState>) => {
-    if (patch.buyCity !== undefined || patch.sellCity !== undefined) {
-      setIsLoading(true);
-    }
+  const handleFilterChange = useCallback((patch: Partial<FlipFilterState>) => {
     setFilters((prev) => ({ ...prev, ...patch }));
-  };
+  }, []);
 
-  const handleResetFilters = () => {
-    if (
-      filters.buyCity !== DEFAULT_FLIP_FILTERS.buyCity ||
-      filters.sellCity !== DEFAULT_FLIP_FILTERS.sellCity
-    ) {
-      setIsLoading(true);
-    }
+  const handleResetFilters = useCallback(() => {
     setFilters(DEFAULT_FLIP_FILTERS);
-  };
+  }, []);
 
   const handleCloseManager = () => {
     setIsManagerOpen(false);
-    void loadSnapshot(filters.buyCity, filters.sellCity);
+    void loadSnapshot();
   };
 
   return (
@@ -75,7 +64,16 @@ export default function HomePage() {
       <Header
         activeItemCount={activeCount}
         onOpenItemManager={() => setIsManagerOpen(true)}
-        overlaySlot={<OverlayLauncher filters={filters} opportunities={opportunities} />}
+        overlaySlot={
+          <OverlayLauncher
+            filters={filters}
+            opportunities={opportunities}
+            isLoading={isLoading}
+            onChangeFilters={handleFilterChange}
+            onResetFilters={handleResetFilters}
+            onRefresh={loadSnapshot}
+          />
+        }
       />
 
       <section aria-label="Resumo operacional SilverMaker" className="grid grid-cols-4 gap-4">
@@ -101,7 +99,7 @@ export default function HomePage() {
 
         <article className="sm-surface-card px-5 py-4">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
-            Flips Lucrativos na Rota
+            Flips Confiáveis na Rota
           </span>
           <p className="mt-1.5 font-mono text-2xl font-semibold text-[#10B981] tabular-nums">
             {isLoading ? '—' : formatSilver(opportunities.length)}
@@ -123,7 +121,9 @@ export default function HomePage() {
           <p className="mt-1.5 font-mono text-2xl font-semibold text-[#10B981] tabular-nums">
             {topMargin !== null ? formatMarginPercent(topMargin) : '—'}
           </p>
-          <p className="mt-1 text-[11px] text-[#94A3B8]">Sem desconto de taxas na v1.0</p>
+          <p className="mt-1 text-[11px] text-[#94A3B8]">
+            {filters.antiOutlierEnabled ? 'Proteção Anti-Outlier ativa' : 'Sem desconto de taxas na v1.0'}
+          </p>
         </article>
       </section>
 
@@ -142,13 +142,14 @@ export default function HomePage() {
         isLoading={isLoading}
         onChange={handleFilterChange}
         onReset={handleResetFilters}
-        onRefresh={() => loadSnapshot(filters.buyCity, filters.sellCity)}
+        onRefresh={loadSnapshot}
       />
 
       <FlipTable
         opportunities={opportunities}
         activeItemCount={activeCount}
         isLoading={isLoading}
+        resetToken={filterResetToken}
         onOpenItemManager={() => setIsManagerOpen(true)}
       />
 
