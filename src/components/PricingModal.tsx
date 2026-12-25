@@ -135,7 +135,7 @@ export function PricingModal({
               <strong className="font-mono text-[#10B981]">
                 {formatBrlFromCents(activeOffer.monthlyEquivalentCents)}/mês
               </strong>{' '}
-              • Pix, Cartão de Crédito ou Boleto
+              • Pix (aprovação imediata) ou Cartão de Crédito
             </p>
           </div>
 

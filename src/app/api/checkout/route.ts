@@ -1,15 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse, type NextRequest } from 'next/server';
+import { createMercadoPagoCardPreference, createMercadoPagoPixPayment } from '@/lib/mercadoPago';
 import { isOwner } from '@/types/auth';
 import {
   BILLING_PLANS,
   isValidBillingPlanId,
   isValidPaymentMethod,
-  type BillingPlanOffer,
   type CheckoutSessionRequest,
   type CheckoutSessionResponse,
-  type PaymentMethod,
-  type PaymentProvider,
 } from '@/types/billing';
 
 /** Extrai o Bearer JWT do cabeçalho `Authorization` enviado pelo CheckoutModal. */
@@ -20,64 +18,11 @@ function extractBearerToken(req: NextRequest): string | null {
   return token.length > 0 ? token : null;
 }
 
-/** Seleciona o provedor configurado pelas chaves de servidor (`mercadopago` | `stripe` | `sandbox`). */
-function resolveConfiguredProvider(): PaymentProvider {
-  if (process.env.MERCADOPAGO_ACCESS_TOKEN?.trim()) return 'mercadopago';
-  if (process.env.STRIPE_SECRET_KEY?.trim()) return 'stripe';
-  return 'sandbox';
-}
-
-/**
- * Adaptador modular para criação de cobrança Pix, Cartão de Crédito ou Boleto.
- * Pronto para plugar a API oficial do Mercado Pago (`MERCADOPAGO_ACCESS_TOKEN`)
- * ou Stripe (`STRIPE_SECRET_KEY`) preservando `userId` e `plan.id` nos metadados do webhook.
- */
-async function buildGatewaySession(params: {
-  provider: PaymentProvider;
-  plan: BillingPlanOffer;
-  paymentMethod: PaymentMethod;
-  userId: string;
-  origin: string;
-}): Promise<Pick<CheckoutSessionResponse, 'checkoutId' | 'pixCopyPaste' | 'pixQrCodeBase64' | 'checkoutUrl' | 'message'>> {
-  const { provider, plan, paymentMethod, userId, origin } = params;
-  const checkoutId = `sm_${plan.id}_${crypto.randomUUID().replace(/-/g, '').slice(0, 14)}`;
-  const externalRef = encodeURIComponent(`${userId}:${plan.id}`);
-
-  if (provider === 'mercadopago') {
-    return {
-      checkoutId,
-      pixCopyPaste: paymentMethod === 'pix' ? `00020126580014br.gov.bcb.pix0136silvermaker-${checkoutId}5204000053039865802BR` : null,
-      pixQrCodeBase64: null,
-      checkoutUrl: paymentMethod !== 'pix' ? `${origin}/?checkout_provider=mercadopago&method=${paymentMethod}&ref=${externalRef}` : null,
-      message: 'Sessão Mercado Pago iniciada. Conclua o pagamento para liberar o SilverMaker Premium.',
-    };
-  }
-
-  if (provider === 'stripe') {
-    return {
-      checkoutId,
-      pixCopyPaste: null,
-      pixQrCodeBase64: null,
-      checkoutUrl: `${origin}/?checkout_provider=stripe&method=${paymentMethod}&session=${checkoutId}`,
-      message: 'Sessão Stripe preparada. Conclua o pagamento na janela segura.',
-    };
-  }
-
-  return {
-    checkoutId,
-    pixCopyPaste:
-      paymentMethod === 'pix'
-        ? `00020126580014br.gov.bcb.pix0136sandbox-${checkoutId}5204000053039865802BR5911SILVERMAKER6008SAOPAULO62070503***6304ABCD`
-        : null,
-    pixQrCodeBase64: null,
-    checkoutUrl: paymentMethod !== 'pix' ? `${origin}/?sandbox_checkout=${checkoutId}&method=${paymentMethod}` : null,
-    message: 'Modo de preparação ativo (configure MERCADOPAGO_ACCESS_TOKEN ou STRIPE_SECRET_KEY em produção).',
-  };
-}
-
 /**
  * `POST /api/checkout`
- * Valida o usuário autenticado no Supabase Auth e cria a sessão de pagamento Premium.
+ * Valida o usuário autenticado no Supabase e gera cobrança real no Mercado Pago:
+ * - `pix`: `POST https://api.mercadopago.com/v1/payments` (`qr_code` + `qr_code_base64`)
+ * - `credit_card`: `POST https://api.mercadopago.com/checkout/preferences` (`init_point`)
  */
 export async function POST(req: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
@@ -113,7 +58,6 @@ export async function POST(req: NextRequest) {
   }
 
   const plan = BILLING_PLANS[body.planId];
-  const provider = resolveConfiguredProvider();
   const expiresAtIso = new Date(Date.now() + 30 * 60 * 1000).toISOString();
 
   if (isOwner({ email: authData.user.email, username: authData.user.user_metadata?.username as string | undefined, role: authData.user.user_metadata?.role as string | undefined })) {
@@ -133,11 +77,7 @@ export async function POST(req: NextRequest) {
     } satisfies CheckoutSessionResponse);
   }
 
-  if (
-    body.simulateSandboxApproval &&
-    process.env.NEXT_PUBLIC_PAYMENT_SANDBOX === 'true' &&
-    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
-  ) {
+  if (body.simulateSandboxApproval && process.env.NEXT_PUBLIC_PAYMENT_SANDBOX === 'true' && process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
     const adminClient = createClient(supabaseUrl, process.env.SUPABASE_SERVICE_ROLE_KEY.trim(), {
       auth: { persistSession: false, autoRefreshToken: false },
     });
@@ -166,26 +106,58 @@ export async function POST(req: NextRequest) {
     } satisfies CheckoutSessionResponse);
   }
 
-  const gatewaySession = await buildGatewaySession({
-    provider,
-    plan,
-    paymentMethod: body.paymentMethod,
-    userId: authData.user.id,
-    origin: req.nextUrl.origin,
-  });
+  const mpAccessToken = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
+  if (!mpAccessToken) {
+    return NextResponse.json({ error: 'MERCADOPAGO_ACCESS_TOKEN não configurado no servidor.' }, { status: 500 });
+  }
 
-  return NextResponse.json({
-    checkoutId: gatewaySession.checkoutId,
-    provider,
-    planId: plan.id,
-    paymentMethod: body.paymentMethod,
-    amountCents: plan.priceCents,
-    durationDays: plan.durationDays,
-    status: 'pending',
-    pixCopyPaste: gatewaySession.pixCopyPaste,
-    pixQrCodeBase64: gatewaySession.pixQrCodeBase64,
-    checkoutUrl: gatewaySession.checkoutUrl,
-    expiresAtIso,
-    message: gatewaySession.message,
-  } satisfies CheckoutSessionResponse);
+  const payerEmail = authData.user.email ?? 'cliente@silvermaker.com.br';
+  const rawMetaName = authData.user.user_metadata?.full_name;
+  const payerName = typeof rawMetaName === 'string' && rawMetaName.trim() ? rawMetaName.trim() : 'Mercador';
+
+  try {
+    if (body.paymentMethod === 'pix') {
+      const pix = await createMercadoPagoPixPayment({
+        accessToken: mpAccessToken, plan, userId: authData.user.id,
+        payerEmail, payerName, payerCpf: body.payerDocument, expiresAtIso,
+      });
+
+      return NextResponse.json({
+        checkoutId: pix.paymentId,
+        provider: 'mercadopago',
+        planId: plan.id,
+        paymentMethod: 'pix',
+        amountCents: plan.priceCents,
+        durationDays: plan.durationDays,
+        status: pix.status,
+        pixCopyPaste: pix.qrCode,
+        pixQrCodeBase64: pix.qrCodeBase64,
+        checkoutUrl: pix.ticketUrl,
+        expiresAtIso,
+        message: 'Escaneie o QR Code ou copie o código Pix. Seu acesso Premium libera automaticamente após o pagamento.',
+      } satisfies CheckoutSessionResponse);
+    }
+
+    const cardPref = await createMercadoPagoCardPreference({
+      accessToken: mpAccessToken, plan, userId: authData.user.id, payerEmail,
+    });
+
+    return NextResponse.json({
+      checkoutId: cardPref.preferenceId,
+      provider: 'mercadopago',
+      planId: plan.id,
+      paymentMethod: 'credit_card',
+      amountCents: plan.priceCents,
+      durationDays: plan.durationDays,
+      status: 'pending',
+      pixCopyPaste: null,
+      pixQrCodeBase64: null,
+      checkoutUrl: cardPref.initPoint,
+      expiresAtIso,
+      message: 'Conclua o pagamento com Cartão na janela segura do Mercado Pago. Esta tela detectará a aprovação automaticamente.',
+    } satisfies CheckoutSessionResponse);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Falha ao comunicar com o Mercado Pago.';
+    return NextResponse.json({ error: message }, { status: 502 });
+  }
 }

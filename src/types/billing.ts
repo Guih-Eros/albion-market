@@ -1,18 +1,18 @@
 /**
- * Catálogo estruturado de planos SilverMaker Premium (`premium_monthly`, `premium_quarterly`),
- * formas de pagamento extensíveis (`pix`, `credit_card`, `boleto`) e contratos de Checkout/Webhook.
+ * Catálogo oficial de planos SilverMaker Premium (`premium_monthly`, `premium_quarterly`),
+ * métodos de pagamento (`pix`, `credit_card`) e contratos de integração Mercado Pago.
  */
 
 /** Identificadores oficiais dos ciclos de assinatura do SilverMaker Premium. */
 export type BillingPlanId = 'premium_monthly' | 'premium_quarterly';
 
-/** Métodos de pagamento suportados na arquitetura extensível de gateways. */
-export type PaymentMethod = 'pix' | 'credit_card' | 'boleto';
+/** Formas de pagamento ativas no checkout Mercado Pago. */
+export type PaymentMethod = 'pix' | 'credit_card';
 
-/** Provedor de pagamento ativo no servidor. */
-export type PaymentProvider = 'mercadopago' | 'stripe' | 'sandbox';
+/** Provedor de pagamento processado na sessão. */
+export type PaymentProvider = 'mercadopago' | 'sandbox';
 
-/** Estados do ciclo de vida de uma sessão de checkout. */
+/** Estados do ciclo de vida de uma transação de checkout. */
 export type CheckoutTransactionStatus = 'pending' | 'approved' | 'rejected' | 'expired';
 
 /** Definição comercial de um plano pagante do SilverMaker Premium. */
@@ -33,18 +33,20 @@ export interface PaymentMethodOption {
   title: string;
   subtitle: string;
   ctaLabel: string;
-  requiresDocument: boolean;
 }
 
-/** Catálogo oficial dos ciclos Mensal e Trimestral do SilverMaker Premium (em centavos de BRL). */
+/** URL oficial de callback de notificações do Mercado Pago em produção. */
+export const MERCADOPAGO_WEBHOOK_URL = 'https://silvermaker.com.br/api/webhooks/payment';
+
+/** Catálogo oficial dos ciclos Mensal (R$ 19,90) e Trimestral (R$ 49,90) em centavos de BRL. */
 export const BILLING_PLANS: Record<BillingPlanId, BillingPlanOffer> = {
   premium_monthly: {
     id: 'premium_monthly',
     name: 'SilverMaker Premium • Mensal',
     cycleLabel: 'Mensal',
     durationDays: 30,
-    priceCents: 2990,
-    monthlyEquivalentCents: 2990,
+    priceCents: 1990,
+    monthlyEquivalentCents: 1990,
     discountBadge: null,
     tagline: '30 dias de acesso completo sem teto de margem e sem fidelidade.',
   },
@@ -53,9 +55,9 @@ export const BILLING_PLANS: Record<BillingPlanId, BillingPlanOffer> = {
     name: 'SilverMaker Premium • Trimestral',
     cycleLabel: 'Trimestral',
     durationDays: 90,
-    priceCents: 7470,
-    monthlyEquivalentCents: 2490,
-    discountBadge: 'Economize 17%',
+    priceCents: 4990,
+    monthlyEquivalentCents: 1663,
+    discountBadge: 'Economize 16%',
     tagline: '90 dias de acesso Premium completo com desconto no ciclo trimestral.',
   },
 };
@@ -66,28 +68,19 @@ export const BILLING_PLAN_LIST: readonly BillingPlanOffer[] = [
   BILLING_PLANS.premium_quarterly,
 ] as const;
 
-/** Catálogo modular de formas de pagamento (adicione novos métodos aqui para estender a UI). */
+/** Formas de pagamento habilitadas no CheckoutModal (Pix transparente e Cartão via Mercado Pago). */
 export const PAYMENT_METHOD_OPTIONS: readonly PaymentMethodOption[] = [
   {
     id: 'pix',
     title: 'Pix',
-    subtitle: 'QR Code • Liberação imediata',
+    subtitle: 'QR Code • Aprovação imediata',
     ctaLabel: 'Gerar QR Code Pix',
-    requiresDocument: false,
   },
   {
     id: 'credit_card',
     title: 'Cartão de Crédito',
-    subtitle: 'Aprovação instantânea',
+    subtitle: 'Checkout seguro Mercado Pago',
     ctaLabel: 'Pagar com Cartão',
-    requiresDocument: false,
-  },
-  {
-    id: 'boleto',
-    title: 'Boleto Bancário',
-    subtitle: 'Compensação em até 1–2 dias úteis',
-    ctaLabel: 'Emitir Boleto',
-    requiresDocument: true,
   },
 ] as const;
 
@@ -98,10 +91,10 @@ export function isValidBillingPlanId(value: unknown): value is BillingPlanId {
 
 /** Valida se o valor recebido corresponde a um `PaymentMethod` registrado. */
 export function isValidPaymentMethod(value: unknown): value is PaymentMethod {
-  return value === 'pix' || value === 'credit_card' || value === 'boleto';
+  return value === 'pix' || value === 'credit_card';
 }
 
-/** Formata centavos em moeda Real (`pt-BR`, ex.: `R$ 29,90`). */
+/** Formata centavos em moeda Real (`pt-BR`, ex.: `R$ 19,90`). */
 export function formatBrlFromCents(cents: number): string {
   return (cents / 100).toLocaleString('pt-BR', {
     style: 'currency',
@@ -134,15 +127,4 @@ export interface CheckoutSessionResponse {
   checkoutUrl: string | null;
   expiresAtIso: string;
   message: string;
-}
-
-/** Notificação recebida em `POST /api/webhooks/payment` para promover conta a `premium`. */
-export interface PaymentWebhookPayload {
-  event?: string;
-  status: CheckoutTransactionStatus;
-  userId: string;
-  planId: BillingPlanId;
-  provider: PaymentProvider;
-  subscriptionId: string;
-  checkoutId?: string;
 }
