@@ -14,6 +14,7 @@ type SortDirection = 'desc' | 'asc';
 export interface FlipTableProps {
   opportunities: FlipOpportunity[];
   totalRouteCount: number;
+  totalHiddenCount: number;
   activeItemCount: number;
   isLoading: boolean;
   resetToken: string;
@@ -84,7 +85,7 @@ function renderCell(col: FlipColumnId, opp: FlipOpportunity): ReactNode {
   return <td key={col} className="px-4 py-3 text-center font-mono text-sm font-bold text-[#10B981] tabular-nums">{formatProfitSilver(opp.profit)}</td>;
 }
 
-export function FlipTable({ opportunities, totalRouteCount, activeItemCount, isLoading, resetToken, isPremium, isAuthenticated, onOpenItemManager, onOpenAuth, onOpenPricing }: FlipTableProps) {
+export function FlipTable({ opportunities, totalRouteCount, totalHiddenCount, activeItemCount, isLoading, resetToken, isPremium, isAuthenticated, onOpenItemManager, onOpenAuth, onOpenPricing }: FlipTableProps) {
   const columnsRaw = useSyncExternalStore(subscribeColumns, getColumnsSnapshot, () => DEFAULT_COLUMNS_JSON);
   const columnOrder = useMemo(() => parseColumns(columnsRaw), [columnsRaw]);
   const [sortKey, setSortKey] = useState<FlipColumnId>('margin');
@@ -104,7 +105,6 @@ export function FlipTable({ opportunities, totalRouteCount, activeItemCount, isL
   const totalPages = Math.max(1, Math.ceil(sortedRows.length / pageSize));
   const currentPage = pageState.key === scopeKey ? Math.min(pageState.page, totalPages) : 1;
   const visibleRows = useMemo(() => (!isPremium ? sortedRows.slice(0, FREE_LIMIT) : sortedRows.slice((currentPage - 1) * pageSize, currentPage * pageSize)), [sortedRows, currentPage, pageSize, isPremium]);
-  const hiddenByPlanCount = isPremium ? 0 : Math.max(0, totalRouteCount - visibleRows.length);
 
   const handleSort = (col: FlipColumnId) => (col === sortKey ? setSortDir((p) => (p === 'desc' ? 'asc' : 'desc')) : (setSortKey(col), setSortDir('desc')));
   const handleDrop = (target: FlipColumnId) => {
@@ -135,16 +135,16 @@ export function FlipTable({ opportunities, totalRouteCount, activeItemCount, isL
       <section className="sm-surface-card flex flex-col items-center justify-center px-6 py-14 text-center">
         <p className="text-base font-semibold text-[#F8FAFC]">Nenhum item ativo selecionado para monitoramento</p>
         <p className="mt-1.5 max-w-lg text-xs text-[#94A3B8]">Ative itens em <code className="font-mono text-[#F8FAFC]">items_catalog</code> para listar as melhores ofertas.</p>
-        <button type="button" onClick={isPremium ? onOpenItemManager : onOpenPricing} className="mt-5 rounded-md border border-[#F59E0B]/60 bg-[#0B0F19] px-4 py-2 text-xs font-semibold text-[#F59E0B] hover:bg-[#1E293B]">{isPremium ? 'Gerenciar Itens Ativos' : 'Assinar Premium para Gerenciar Itens'}</button>
+        <button type="button" onClick={isPremium ? onOpenItemManager : onOpenPricing} className="mt-5 rounded-md border border-[#F59E0B]/60 bg-[#0B0F19] px-4 py-2 text-xs font-semibold text-[#F59E0B] hover:bg-[#1E293B]">{isPremium ? 'Gerenciar Itens Ativos' : 'Desbloquear Todas as Ofertas (Premium)'}</button>
       </section>
     );
   }
   if (visibleRows.length === 0) {
     return (
       <section className="sm-surface-card flex flex-col items-center justify-center px-6 py-14 text-center">
-        <p className="text-base font-semibold text-[#F8FAFC]">{!isPremium && totalRouteCount > 0 ? `Existem ${formatSilver(totalRouteCount)} ofertas lucrativas nesta rota fora da faixa Gratuita (30%–50%)` : 'Nenhuma rota confiável gerou lucro positivo para os filtros atuais'}</p>
-        <p className="mt-1.5 max-w-lg text-xs text-[#94A3B8]">{!isPremium && totalRouteCount > 0 ? 'Contas Gratuitas e visitantes visualizam apenas até 5 itens com margem entre 30% e 50%.' : 'Ajuste a margem mínima, modalidade de ordem ou cidade de origem/destino.'}</p>
-        {!isPremium && <button type="button" onClick={onOpenPricing} className="mt-5 rounded-md bg-[#F59E0B] px-4 py-2 text-xs font-bold text-[#0B0F19] hover:opacity-90">Assinar Premium e Liberar Todas as Margens</button>}
+        <p className="text-base font-semibold text-[#F8FAFC]">{!isPremium && totalHiddenCount > 0 ? `Existem ${formatSilver(totalHiddenCount)} ofertas ocultas nesta rota fora da faixa Gratuita (30%–50%)` : 'Nenhuma rota confiável gerou lucro positivo para os filtros atuais'}</p>
+        <p className="mt-1.5 max-w-lg text-xs text-[#94A3B8]">{!isPremium && totalHiddenCount > 0 ? 'Contas Gratuitas e visitantes visualizam apenas até 5 oportunidades com margem entre 30% e 50%.' : 'Ajuste a cidade de origem, destino ou termo de busca.'}</p>
+        {!isPremium && <button type="button" onClick={onOpenPricing} className="mt-5 rounded-md bg-[#F59E0B] px-4 py-2 text-xs font-bold text-[#0B0F19] hover:opacity-90">Desbloquear Todas as Ofertas (Premium)</button>}
       </section>
     );
   }
@@ -152,7 +152,7 @@ export function FlipTable({ opportunities, totalRouteCount, activeItemCount, isL
   return (
     <section aria-label="Tabela de melhores ofertas" className="sm-surface-card overflow-hidden">
       <div className="flex items-center justify-between border-b border-[#1F2937] bg-[#0B0F19]/40 px-5 py-2.5 text-xs">
-        <span className="text-[#94A3B8] tabular-nums">{isPremium ? <>Melhores Ofertas: <strong className="text-[#F8FAFC]">{formatSilver(sortedRows.length)}</strong></> : <>Modo Gratuito: <strong className="text-[#F59E0B]">{formatSilver(visibleRows.length)} itens</strong> (margem 30%–50%) • Total na rota: <strong className="text-[#F8FAFC]">{formatSilver(totalRouteCount)}</strong></>}</span>
+        <span className="text-[#94A3B8] tabular-nums">{isPremium ? <>Melhores Ofertas: <strong className="text-[#F8FAFC]">{formatSilver(sortedRows.length)}</strong></> : <>Modo Gratuito: <strong className="text-[#F59E0B]">{formatSilver(visibleRows.length)} itens</strong> (30%–50%) • Total na rota: <strong className="text-[#F8FAFC]">{formatSilver(totalRouteCount)}</strong></>}</span>
         <button id="btn-restore-columns" type="button" onClick={() => persistColumns(DEFAULT_COLUMNS)} disabled={!columnOrder.some((c, i) => c !== DEFAULT_COLUMNS[i])} className="rounded border border-[#1F2937] bg-[#111827] px-2.5 py-1 text-[11px] font-medium text-[#94A3B8] hover:bg-[#1E293B] hover:text-[#F8FAFC] disabled:opacity-45">↺ Restaurar ordem padrão</button>
       </div>
       <div className="overflow-x-auto">
@@ -178,14 +178,15 @@ export function FlipTable({ opportunities, totalRouteCount, activeItemCount, isL
       {isPremium ? (
         <TablePagination currentPage={currentPage} pageSize={pageSize} totalItems={sortedRows.length} onPageChange={(page) => setPageState({ key: scopeKey, page })} onPageSizeChange={(size) => { setPageSize(size); setPageState({ key: `${resetToken}|${sortKey}|${sortDir}|${size}`, page: 1 }); }} />
       ) : (
-        <div className="flex items-center justify-between gap-4 border-t border-[#1F2937] bg-[#0B0F19]/80 px-5 py-4 text-xs">
-          <div>
-            <p className="font-semibold text-[#F8FAFC] tabular-nums">Acesso Gratuito exibe até {FREE_LIMIT} ofertas com margem entre 30% e 50%{hiddenByPlanCount > 0 ? ` (+${formatSilver(hiddenByPlanCount)} ofertas ocultas nesta rota)` : ''}</p>
-            <p className="mt-0.5 text-[#94A3B8]"><strong className="text-[#F59E0B]">Assine Premium</strong> para liberar todas as margens (&gt; 50% e &lt; 30%), ofertas ilimitadas, gerenciador de itens e Overlay completo.</p>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {!isAuthenticated && <button type="button" onClick={() => onOpenAuth('signup')} className="h-9 rounded-md border border-[#1F2937] bg-[#111827] px-3.5 font-semibold text-[#F8FAFC] hover:bg-[#1E293B]">Criar Conta</button>}
-            <button type="button" onClick={onOpenPricing} className="h-9 rounded-md bg-[#F59E0B] px-4 font-bold text-[#0B0F19] hover:opacity-90">Assinar Premium</button>
+        <div className="border-t border-[#1F2937] bg-[#0B0F19]/60 p-4">
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-[#F59E0B]/40 bg-[#111827] px-5 py-4 text-xs">
+            <p className="font-medium text-[#F8FAFC] tabular-nums">
+              Modo Gratuito: exibindo <strong className="text-[#F59E0B]">{formatSilver(visibleRows.length)}</strong> oportunidades com margem entre <strong className="text-[#F59E0B]">30% e 50%</strong> (mais <strong className="text-[#10B981]">{formatSilver(totalHiddenCount)}</strong> ofertas ocultas nesta rota, incluindo margens acima de 50%).
+            </p>
+            <div className="flex shrink-0 items-center gap-3">
+              {!isAuthenticated && <button type="button" onClick={() => onOpenAuth('login')} className="text-xs font-semibold text-[#94A3B8] underline underline-offset-4 hover:text-[#F8FAFC]">Já tenho conta / Entrar</button>}
+              <button type="button" onClick={onOpenPricing} className="h-9 rounded-md bg-[#F59E0B] px-4 font-extrabold text-[#0B0F19] hover:opacity-90">Desbloquear Todas as Ofertas (Premium)</button>
+            </div>
           </div>
         </div>
       )}

@@ -17,6 +17,7 @@ export interface OverlayLauncherProps {
   filters: FlipFilterState;
   opportunities: FlipOpportunity[];
   totalRouteCount: number;
+  totalHiddenCount?: number;
   isLoading?: boolean;
   isPremium: boolean;
   isOwnerUser?: boolean;
@@ -67,6 +68,7 @@ export function OverlayLauncher({
   filters,
   opportunities,
   totalRouteCount,
+  totalHiddenCount,
   isLoading = false,
   isPremium,
   isOwnerUser = false,
@@ -159,6 +161,7 @@ export function OverlayLauncher({
             filters={filters}
             opportunities={opportunities}
             totalRouteCount={totalRouteCount}
+            totalHiddenCount={totalHiddenCount}
             isLoading={isLoading}
             isPopupFallback={isPopupFallback}
             isPremium={fullAccess}

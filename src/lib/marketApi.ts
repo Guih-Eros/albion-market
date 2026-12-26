@@ -1,16 +1,18 @@
 import { getRuntimeSupabaseClient } from '@/lib/supabase';
-import {
-  ALL_SELL_CITIES,
-  type CatalogItem,
-  type CatalogStatusFilter,
-  type MarketPrice,
+import type {
+  CatalogItem,
+  CatalogStatusFilter,
+  FlipFilterState,
+  FlipOpportunity,
 } from '@/types/market';
 
-export interface ActiveMarketSnapshot {
+export interface SecureOpportunitiesPayload {
+  opportunities: FlipOpportunity[];
+  totalRouteCount: number;
+  totalHiddenCount: number;
+  activeItemCount: number;
   totalCatalogCount: number;
-  activeItems: CatalogItem[];
-  prices: MarketPrice[];
-  isConfigured: boolean;
+  hasFullAccess: boolean;
   fetchedAtIso: string;
   errorMessage: string | null;
 }
@@ -31,106 +33,77 @@ export interface CatalogPageResult {
 }
 
 /**
- * Busca todos os itens ativos e visíveis (`is_active = true`, `is_hidden = false`)
- * e carrega `market_prices` em todas as cidades (`ALL_SELL_CITIES`) em lotes seguros
- * para permitir cálculo exato da mediana das 7 Cidades Reais e troca instantânea de rota.
+ * Consulta as oportunidades calculadas e filtradas no servidor (`POST /api/opportunities`),
+ * enviando o JWT da sessão atual quando o usuário estiver autenticado.
+ * Impede a exposição direta da tabela completa `market_prices` no navegador.
  */
-export async function fetchActiveMarketSnapshot(): Promise<ActiveMarketSnapshot> {
-  const fetchedAtIso = new Date().toISOString();
+export async function fetchSecureOpportunities(
+  filters: FlipFilterState,
+  options?: { forceRefresh?: boolean; signal?: AbortSignal }
+): Promise<SecureOpportunitiesPayload> {
   const client = getRuntimeSupabaseClient();
+  let accessToken: string | null = null;
 
-  if (!client) {
-    return {
-      totalCatalogCount: 0,
-      activeItems: [],
-      prices: [],
-      isConfigured: false,
-      fetchedAtIso,
-      errorMessage:
-        'Configure NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY para carregar dados reais.',
-    };
+  if (client) {
+    try {
+      const { data } = await client.auth.getSession();
+      accessToken = data.session?.access_token ?? null;
+    } catch {
+      accessToken = null;
+    }
+  }
+
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`;
   }
 
   try {
-    const countQuery = client.from('items_catalog').select('*', { count: 'exact', head: true });
-    const activeItems: CatalogItem[] = [];
-    const pageSize = 1000;
-    let from = 0;
+    const response = await fetch('/api/opportunities', {
+      method: 'POST',
+      headers,
+      cache: 'no-store',
+      signal: options?.signal,
+      body: JSON.stringify({
+        originCity: filters.buyCity,
+        originOrderType: filters.buySide,
+        destCity: filters.sellCity,
+        destOrderType: filters.sellSide,
+        filters,
+        forceRefresh: Boolean(options?.forceRefresh),
+      }),
+    });
 
-    while (true) {
-      const { data, error } = await client
-        .from('items_catalog')
-        .select('*')
-        .eq('is_active', true)
-        .eq('is_hidden', false)
-        .order('tier', { ascending: true })
-        .order('item_id', { ascending: true })
-        .range(from, from + pageSize - 1);
-
-      if (error) throw new Error(error.message);
-      const rows = (data ?? []) as CatalogItem[];
-      activeItems.push(...rows);
-      if (rows.length < pageSize) break;
-      from += pageSize;
-    }
-
-    const countResult = await countQuery;
-    if (countResult.error) throw new Error(countResult.error.message);
-    const totalCatalogCount = countResult.count ?? activeItems.length;
-
-    if (activeItems.length === 0) {
-      return {
-        totalCatalogCount,
-        activeItems: [],
-        prices: [],
-        isConfigured: true,
-        fetchedAtIso,
-        errorMessage: null,
-      };
-    }
-
-    // 22 itens * 8 locais * 5 qualidades = máx 880 linhas (< limite 1000 do PostgREST)
-    const batchSize = 22;
-    const batches: string[][] = [];
-    for (let i = 0; i < activeItems.length; i += batchSize) {
-      batches.push(activeItems.slice(i, i + batchSize).map((item) => item.item_id));
-    }
-
-    const batchResponses = await Promise.all(
-      batches.map(async (itemIds) => {
-        const { data, error } = await client
-          .from('market_prices')
-          .select('*')
-          .in('city', [...ALL_SELL_CITIES])
-          .in('item_id', itemIds)
-          .limit(1000);
-        if (error) throw new Error(error.message);
-        return (data ?? []) as MarketPrice[];
-      })
-    );
-
+    const data = (await response.json()) as SecureOpportunitiesPayload;
     return {
-      totalCatalogCount,
-      activeItems,
-      prices: batchResponses.flat(),
-      isConfigured: true,
-      fetchedAtIso,
-      errorMessage: null,
+      opportunities: Array.isArray(data.opportunities) ? data.opportunities : [],
+      totalRouteCount: typeof data.totalRouteCount === 'number' ? data.totalRouteCount : 0,
+      totalHiddenCount: typeof data.totalHiddenCount === 'number' ? data.totalHiddenCount : 0,
+      activeItemCount: typeof data.activeItemCount === 'number' ? data.activeItemCount : 0,
+      totalCatalogCount: typeof data.totalCatalogCount === 'number' ? data.totalCatalogCount : 0,
+      hasFullAccess: Boolean(data.hasFullAccess),
+      fetchedAtIso: typeof data.fetchedAtIso === 'string' ? data.fetchedAtIso : new Date().toISOString(),
+      errorMessage: data.errorMessage ?? (!response.ok ? 'Falha ao consultar ofertas.' : null),
     };
   } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw err;
+    }
     return {
+      opportunities: [],
+      totalRouteCount: 0,
+      totalHiddenCount: 0,
+      activeItemCount: 0,
       totalCatalogCount: 0,
-      activeItems: [],
-      prices: [],
-      isConfigured: true,
-      fetchedAtIso,
-      errorMessage: err instanceof Error ? err.message : 'Erro ao consultar dados de mercado.',
+      hasFullAccess: false,
+      fetchedAtIso: new Date().toISOString(),
+      errorMessage: err instanceof Error ? err.message : 'Falha de rede ao consultar oportunidades.',
     };
   }
 }
 
 /**
- * Busca paginada em `items_catalog` para o gerenciador de itens ativos (Marco 5).
+ * Busca paginada em `items_catalog` para o gerenciador de itens ativos (exclusivo Premium/Staff).
  * Fora do status `'hidden'`, aplica obrigatoriamente `.eq('is_hidden', false)`.
  */
 export async function searchCatalogPage(filters: CatalogPageFilters): Promise<CatalogPageResult> {
@@ -170,9 +143,7 @@ export async function searchCatalogPage(filters: CatalogPageFilters): Promise<Ca
   return { items: (data ?? []) as CatalogItem[], totalMatched: count ?? 0, errorMessage: null };
 }
 
-/**
- * Atualiza `is_active` e/ou `is_hidden` para um ou múltiplos itens em `items_catalog`.
- */
+/** Atualiza `is_active` e/ou `is_hidden` para um ou múltiplos itens em `items_catalog`. */
 export async function updateCatalogItemsFlags(
   itemIds: string[],
   patch: { is_active?: boolean; is_hidden?: boolean }

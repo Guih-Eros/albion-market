@@ -11,6 +11,7 @@ export interface OverlayContentProps {
   filters: FlipFilterState;
   opportunities: FlipOpportunity[];
   totalRouteCount: number;
+  totalHiddenCount?: number;
   isLoading?: boolean;
   isPopupFallback: boolean;
   isPremium: boolean;
@@ -42,13 +43,14 @@ function ConfigSlidersIcon() {
 
 /**
  * Interface interna da janela flutuante (`460x640`):
- * - `dono` / `admin` / `moderator` / `premium`: acesso completo com abinha `Config` ao vivo e sem rodapé de bloqueio.
- * - Sem conta / `free`: até 5 itens na faixa 30%–50%, sem abinha `Config`.
+ * - `dono` / `admin` / `moderator` / `premium`: acesso completo com abinha `Config` ao vivo.
+ * - Sem conta / `free`: no máximo 5 ofertas (30%–50%) e rodapé `Liberar Overlay Completo (Premium)`.
  */
 export function OverlayContent({
   filters,
   opportunities,
   totalRouteCount,
+  totalHiddenCount,
   isLoading = false,
   isPopupFallback,
   isPremium,
@@ -67,7 +69,7 @@ export function OverlayContent({
   const visibleOpportunities = isOwnerUser
     ? opportunities
     : opportunities.slice(0, limits.maxOverlayOffers);
-  const hiddenCount = Math.max(0, totalRouteCount - visibleOpportunities.length);
+  const hiddenCount = totalHiddenCount ?? Math.max(0, totalRouteCount - visibleOpportunities.length);
 
   return (
     <div className="flex h-screen flex-col bg-[#0B0F19] text-xs text-[#F8FAFC]">
@@ -102,7 +104,7 @@ export function OverlayContent({
               </button>
             ) : (
               <button type="button" onClick={onOpenPricing} title="Disponível no plano Premium" className="inline-flex h-7 items-center gap-1 rounded border border-[#F59E0B]/40 bg-[#F59E0B]/15 px-2 text-[10px] font-bold text-[#F59E0B] hover:bg-[#F59E0B]/25">
-                <span>Assinar Premium</span>
+                <span>🔒 30%–50%</span>
               </button>
             )}
           </div>
@@ -121,7 +123,7 @@ export function OverlayContent({
       </header>
 
       {limits.canUseOverlayConfig && isConfigOpen && (
-        <OverlayConfigDrawer filters={filters} isLoading={isLoading} onChange={onChangeFilters} onReset={onResetFilters} onClose={() => setIsConfigOpen(false)} />
+        <OverlayConfigDrawer filters={filters} isLoading={isLoading} hasFullAccess={fullAccess} onChange={onChangeFilters} onReset={onResetFilters} onClose={() => setIsConfigOpen(false)} onOpenPricing={onOpenPricing} />
       )}
 
       <div className="flex-1 divide-y divide-[#1F2937] overflow-y-auto">
@@ -130,11 +132,11 @@ export function OverlayContent({
         ) : visibleOpportunities.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-6 py-10 text-center">
             <p className="text-xs font-semibold text-[#F8FAFC]">
-              {!fullAccess && totalRouteCount > 0 ? 'Ofertas lucrativas fora da faixa Gratuita (30%–50%)' : 'Nenhuma oferta lucrativa para os filtros escolhidos'}
+              {!fullAccess && hiddenCount > 0 ? 'Ofertas lucrativas fora da faixa Gratuita (30%–50%)' : 'Nenhuma oferta lucrativa para os filtros escolhidos'}
             </p>
             {!fullAccess && (
               <button type="button" onClick={onOpenPricing} className="mt-3 rounded bg-[#F59E0B] px-3 py-1.5 font-bold text-[#0B0F19] hover:opacity-90">
-                Assinar Premium
+                Liberar Overlay Completo (Premium)
               </button>
             )}
           </div>
@@ -166,9 +168,11 @@ export function OverlayContent({
               );
             })}
             {!fullAccess && (
-              <div className="space-y-2 bg-[#111827] px-3.5 py-3 text-center text-[11px]">
-                <p className="text-[#94A3B8] tabular-nums">Modo Gratuito: máx. <strong className="text-[#F8FAFC]">5 itens (30%–50%)</strong>{hiddenCount > 0 && ` • +${formatSilver(hiddenCount)} ocultos`}.</p>
-                <button type="button" onClick={onOpenPricing} className="rounded bg-[#F59E0B] px-3 py-1 font-bold text-[#0B0F19] hover:opacity-90">Assinar Premium</button>
+              <div className="space-y-2 border-t border-[#F59E0B]/30 bg-[#111827] px-3.5 py-3 text-center text-[11px]">
+                <p className="text-[#94A3B8] tabular-nums">Modo Gratuito: máx. <strong className="text-[#F8FAFC]">5 ofertas (30%–50%)</strong>{hiddenCount > 0 && ` • +${formatSilver(hiddenCount)} ocultas`}.</p>
+                <button type="button" onClick={onOpenPricing} className="rounded bg-[#F59E0B] px-3.5 py-1.5 font-extrabold text-[#0B0F19] hover:opacity-90">
+                  Liberar Overlay Completo (Premium)
+                </button>
               </div>
             )}
           </>

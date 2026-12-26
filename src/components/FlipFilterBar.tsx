@@ -25,23 +25,15 @@ const TIERS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 const ENCHANTS = [0, 1, 2, 3, 4] as const;
 const QUALITIES = [1, 2, 3, 4, 5] as const;
 const MAX_MARGIN_OPTIONS = [
-  { label: '100%', value: '100' },
-  { label: '150%', value: '150' },
-  { label: '200%', value: '200' },
-  { label: '300%', value: '300' },
-  { label: 'Sem limite', value: 'none' },
+  { label: '100%', value: '100' }, { label: '150%', value: '150' }, { label: '200%', value: '200' },
+  { label: '300%', value: '300' }, { label: 'Sem limite', value: 'none' },
 ] as const;
 const MAX_AGE_OPTIONS = [
-  { label: 'Qualquer idade', value: 'all' },
-  { label: 'Até 1 h', value: 1 },
-  { label: 'Até 2 h (fresh)', value: 2 },
-  { label: 'Até 6 h', value: 6 },
-  { label: 'Até 12 h', value: 12 },
-  { label: 'Até 24 h', value: 24 },
+  { label: 'Qualquer idade', value: 'all' }, { label: 'Até 1 h', value: 1 }, { label: 'Até 2 h (fresh)', value: 2 },
+  { label: 'Até 6 h', value: 6 }, { label: 'Até 12 h', value: 12 }, { label: 'Até 24 h', value: 24 },
 ] as const;
 
-const FIELD_CLS =
-  'mt-1 h-9 w-full rounded-md border border-[#1F2937] bg-[#0B0F19] px-2.5 text-xs text-[#F8FAFC] focus:border-[#F59E0B] focus:outline-none';
+const FIELD_CLS = 'mt-1 h-9 w-full rounded-md border border-[#1F2937] bg-[#0B0F19] px-2.5 text-xs text-[#F8FAFC] focus:border-[#F59E0B] focus:outline-none';
 const LABEL_CLS = 'flex items-center justify-between text-[11px] font-medium text-[#94A3B8]';
 const ROUTE_LABEL_CLS = 'block text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]';
 
@@ -49,6 +41,14 @@ function parseQualityValue(raw: string): Pick<FlipFilterState, 'quality' | 'excl
   if (raw === 'q1-3') return { quality: 'q1-3', excludeHighQuality: true };
   if (raw === 'all') return { quality: 'all', excludeHighQuality: false };
   return { quality: Number(raw) as QualityFilterOption, excludeHighQuality: false };
+}
+
+function LockIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3 shrink-0 text-[#F59E0B]">
+      <rect x="4" y="11" width="16" height="10" rx="2" /><path strokeLinecap="round" d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  );
 }
 
 function ProTag() {
@@ -64,14 +64,7 @@ function SideToggle({ value, directLabel, orderLabel, onSelect }: {
   return (
     <div className="grid grid-cols-2 rounded-md border border-[#1F2937] bg-[#0B0F19] p-0.5 text-xs">
       {(['direct', 'order'] as const).map((side) => (
-        <button
-          key={side}
-          type="button"
-          onClick={() => onSelect(side)}
-          className={`rounded px-2.5 py-1.5 font-medium transition-colors ${
-            value === side ? 'bg-[#1E293B] text-[#F59E0B]' : 'text-[#94A3B8] hover:text-[#F8FAFC]'
-          }`}
-        >
+        <button key={side} type="button" onClick={() => onSelect(side)} className={`rounded px-2.5 py-1.5 font-medium transition-colors ${value === side ? 'bg-[#1E293B] text-[#F59E0B]' : 'text-[#94A3B8] hover:text-[#F8FAFC]'}`}>
           {side === 'direct' ? directLabel : orderLabel}
         </button>
       ))}
@@ -80,7 +73,8 @@ function SideToggle({ value, directLabel, orderLabel, onSelect }: {
 }
 
 /**
- * Barra de filtros de rota (`Origem` / `Destino`), filtros básicos (Free) e avançados (PRO).
+ * Barra de filtros: no Plano Gratuito libera Origem, Destino e Busca, e trava
+ * a faixa de margem em `30% – 50% (Plano Gratuito)` com cadeado abrindo o `PricingModal`.
  */
 export function FlipFilterBar({ filters, isLoading, isPro, onChange, onReset, onRefresh, onOpenPricing }: FlipFilterBarProps) {
   const qualityValue = filters.excludeHighQuality && filters.quality === 'all' ? 'q1-3' : String(filters.quality);
@@ -120,7 +114,6 @@ export function FlipFilterBar({ filters, isLoading, isPro, onChange, onReset, on
             type="button"
             aria-pressed={filters.antiOutlierEnabled}
             onClick={() => guardPro({ antiOutlierEnabled: !filters.antiOutlierEnabled })}
-            title={isPro ? 'Alternar proteção Anti-Outlier' : 'Configuração Anti-Outlier exclusiva do plano PRO'}
             className={`inline-flex h-9 items-center gap-2 rounded-md border px-3 text-xs font-semibold transition-colors ${
               filters.antiOutlierEnabled
                 ? 'border-[#10B981]/50 bg-[#10B981]/15 text-[#10B981] hover:bg-[#10B981]/25'
@@ -132,11 +125,11 @@ export function FlipFilterBar({ filters, isLoading, isPro, onChange, onReset, on
             {!isPro && <ProTag />}
           </button>
 
-          <button id="btn-refresh-prices" type="button" onClick={onRefresh} disabled={isLoading} title="Atualizar cotações" className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-[#1F2937] bg-[#0B0F19] px-3 text-xs font-medium text-[#F8FAFC] transition-colors hover:bg-[#1E293B] disabled:opacity-50">
+          <button id="btn-refresh-prices" type="button" onClick={onRefresh} disabled={isLoading} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-[#1F2937] bg-[#0B0F19] px-3 text-xs font-medium text-[#F8FAFC] hover:bg-[#1E293B] disabled:opacity-50">
             <span>{isLoading ? '...' : '↻'}</span>
             <span>Atualizar</span>
           </button>
-          <button id="btn-reset-filters" type="button" onClick={onReset} title="Limpar filtros" className="inline-flex h-9 items-center justify-center rounded-md border border-[#1F2937] bg-[#0B0F19] px-3 text-xs font-medium text-[#94A3B8] transition-colors hover:bg-[#1E293B] hover:text-[#F8FAFC]">
+          <button id="btn-reset-filters" type="button" onClick={onReset} className="inline-flex h-9 items-center justify-center rounded-md border border-[#1F2937] bg-[#0B0F19] px-3 text-xs font-medium text-[#94A3B8] hover:bg-[#1E293B] hover:text-[#F8FAFC]">
             Limpar
           </button>
         </div>
@@ -148,40 +141,54 @@ export function FlipFilterBar({ filters, isLoading, isPro, onChange, onReset, on
           <input id="input-flip-search" type="text" value={filters.search} onChange={(e) => onChange({ search: e.target.value })} placeholder="Ex.: Capuz de Clérigo, Cleric Cowl..." className={`${FIELD_CLS} placeholder-[#94A3B8]/60`} />
         </div>
         <div className="col-span-1">
-          <label htmlFor="select-tier" className={LABEL_CLS}><span>Tier</span></label>
-          <select id="select-tier" value={String(filters.tier)} onChange={(e) => onChange({ tier: e.target.value === 'all' ? 'all' : Number(e.target.value) })} className={FIELD_CLS}>
+          <label htmlFor="select-tier" className={LABEL_CLS}><span>Tier</span>{!isPro && <LockIcon />}</label>
+          <select id="select-tier" value={String(filters.tier)} onClick={() => { if (!isPro) onOpenPricing(); }} onChange={(e) => guardPro({ tier: e.target.value === 'all' ? 'all' : Number(e.target.value) })} className={FIELD_CLS}>
             <option value="all">Todos</option>
             {TIERS.map((t) => <option key={t} value={t}>T{t}</option>)}
           </select>
         </div>
         <div className="col-span-1">
-          <label htmlFor="select-enchantment" className={LABEL_CLS}><span>Encant.</span>{!isPro && <ProTag />}</label>
-          <select id="select-enchantment" value={String(filters.enchantment)} onChange={(e) => guardPro({ enchantment: e.target.value === 'all' ? 'all' : Number(e.target.value) })} className={FIELD_CLS}>
+          <label htmlFor="select-enchantment" className={LABEL_CLS}><span>Encant.</span>{!isPro && <LockIcon />}</label>
+          <select id="select-enchantment" value={String(filters.enchantment)} onClick={() => { if (!isPro) onOpenPricing(); }} onChange={(e) => guardPro({ enchantment: e.target.value === 'all' ? 'all' : Number(e.target.value) })} className={FIELD_CLS}>
             <option value="all">Todos</option>
             {ENCHANTS.map((enc) => <option key={enc} value={enc}>.{enc}</option>)}
           </select>
         </div>
-        <div className="col-span-3">
+        <div className="col-span-2">
           <label htmlFor="select-quality" className={LABEL_CLS}><span>Qualidade</span>{!isPro && <ProTag />}</label>
-          <select id="select-quality" value={qualityValue} onChange={(e) => guardPro(parseQualityValue(e.target.value))} className={FIELD_CLS}>
-            <option value="q1-3">Q1–Q3 (Sem Excelente/Obra-prima)</option>
+          <select id="select-quality" value={qualityValue} onClick={() => { if (!isPro) onOpenPricing(); }} onChange={(e) => guardPro(parseQualityValue(e.target.value))} className={FIELD_CLS}>
+            <option value="q1-3">Q1–Q3 (Padrão)</option>
             <option value="all">Todas (1–5)</option>
             {QUALITIES.map((q) => <option key={q} value={q}>{q} • {QUALITY_LABELS[q]}</option>)}
           </select>
         </div>
-        <div className="col-span-1">
-          <label htmlFor="input-min-margin" className={LABEL_CLS}><span>Mín %</span>{!isPro && <ProTag />}</label>
-          <input id="input-min-margin" type="number" min={0} step={1} value={filters.minMargin} onChange={(e) => guardPro({ minMargin: Math.max(0, Number(e.target.value) || 0) })} className={`${FIELD_CLS} tabular-nums`} />
-        </div>
-        <div className="col-span-1">
-          <label htmlFor="select-max-margin" className={LABEL_CLS}><span>Máx %</span>{!isPro && <ProTag />}</label>
-          <select id="select-max-margin" value={maxMarginValue} onChange={(e) => guardPro({ maxMarginPercent: e.target.value === 'none' ? null : Number(e.target.value) })} className={`${FIELD_CLS} tabular-nums`}>
-            {MAX_MARGIN_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
-          </select>
-        </div>
+
+        {isPro ? (
+          <>
+            <div className="col-span-1">
+              <label htmlFor="input-min-margin" className={LABEL_CLS}><span>Margem Mín %</span></label>
+              <input id="input-min-margin" type="number" min={0} step={1} value={filters.minMargin} onChange={(e) => onChange({ minMargin: Math.max(0, Number(e.target.value) || 0) })} className={`${FIELD_CLS} tabular-nums`} />
+            </div>
+            <div className="col-span-2">
+              <label htmlFor="select-max-margin" className={LABEL_CLS}><span>Margem Máx %</span></label>
+              <select id="select-max-margin" value={maxMarginValue} onChange={(e) => onChange({ maxMarginPercent: e.target.value === 'none' ? null : Number(e.target.value) })} className={`${FIELD_CLS} tabular-nums`}>
+                {MAX_MARGIN_OPTIONS.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+              </select>
+            </div>
+          </>
+        ) : (
+          <div className="col-span-3">
+            <span className={LABEL_CLS}><span>Margem Mín / Máx</span><ProTag /></span>
+            <button type="button" onClick={onOpenPricing} title="Clique para desbloquear todas as margens no plano Premium" className="mt-1 flex h-9 w-full items-center justify-center gap-2 rounded-md border border-[#F59E0B]/45 bg-[#0B0F19] px-2.5 text-xs font-semibold text-[#F59E0B] tabular-nums hover:bg-[#1E293B]">
+              <LockIcon />
+              <span>30% – 50% (Plano Gratuito)</span>
+            </button>
+          </div>
+        )}
+
         <div className="col-span-2">
-          <label htmlFor="select-max-age" className={LABEL_CLS}><span>Idade Máx. Preço</span></label>
-          <select id="select-max-age" value={String(filters.maxAgeHours)} onChange={(e) => onChange({ maxAgeHours: e.target.value === 'all' ? 'all' : Number(e.target.value) })} className={FIELD_CLS}>
+          <label htmlFor="select-max-age" className={LABEL_CLS}><span>Idade Máx.</span>{!isPro && <LockIcon />}</label>
+          <select id="select-max-age" value={String(filters.maxAgeHours)} onClick={() => { if (!isPro) onOpenPricing(); }} onChange={(e) => guardPro({ maxAgeHours: e.target.value === 'all' ? 'all' : Number(e.target.value) })} className={FIELD_CLS}>
             {MAX_AGE_OPTIONS.map((opt) => <option key={String(opt.value)} value={String(opt.value)}>{opt.label}</option>)}
           </select>
         </div>
