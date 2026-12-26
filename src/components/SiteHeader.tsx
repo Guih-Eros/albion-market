@@ -1,7 +1,5 @@
 'use client';
 
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { AuthModal } from '@/components/AuthModal';
 import { CheckoutModal } from '@/components/CheckoutModal';
@@ -25,38 +23,12 @@ export const HEADER_TOOLS_ID = 'sm-header-tools';
 export function emitOpenAuth(tab: AuthModalTab) {
   window.dispatchEvent(new CustomEvent<AuthModalTab>(SM_EVENTS.openAuth, { detail: tab }));
 }
+
 export function emitOpenPricing() {
   window.dispatchEvent(new Event(SM_EVENTS.openPricing));
 }
 
-const NAV_ITEMS = [
-  { href: '/', label: 'Início' },
-  { href: '/ofertas', label: 'Ofertas' },
-  { href: '/tabela', label: 'Tabela' },
-] as const;
-
-function MainNav() {
-  const pathname = usePathname();
-  return (
-    <nav aria-label="Navegação principal" className="ml-6 flex shrink-0 items-center gap-1 rounded-lg border border-[#1F2937] bg-[#0B0F19] p-1">
-      {NAV_ITEMS.map((item) => {
-        const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            aria-current={active ? 'page' : undefined}
-            className={`rounded-md px-4 py-2 text-sm font-semibold transition-colors ${active ? 'bg-[#F59E0B]/15 text-[#F59E0B]' : 'text-[#94A3B8] hover:bg-[#1E293B] hover:text-[#F8FAFC]'}`}
-          >
-            {item.label}
-          </Link>
-        );
-      })}
-    </nav>
-  );
-}
-
-/** Cabeçalho global (layout) com abas Início / Ofertas / Tabela e modais de conta e planos. */
+/** Cabeçalho global (layout) conectando sessão, modais compartilhados e delegando abas ao `Header`. */
 export function SiteHeader() {
   const {
     user, profile, role, isOwnerUser, hasFullAccessUser, isStaffUser, loading,
@@ -71,8 +43,14 @@ export function SiteHeader() {
   const [pendingPlan, setPendingPlan] = useState<BillingPlanId | null>(null);
   const userDisplayName = profile?.username || profile?.full_name || user?.email?.split('@')[0] || null;
 
-  const openAuth = useCallback((tab: AuthModalTab) => { setPendingPlan(null); setAuthModal({ open: true, tab }); }, []);
-  const openPricing = useCallback(() => { if (!isOwnerUser) setIsPricingOpen(true); }, [isOwnerUser]);
+  const openAuth = useCallback((tab: AuthModalTab) => {
+    setPendingPlan(null);
+    setAuthModal({ open: true, tab });
+  }, []);
+
+  const openPricing = useCallback(() => {
+    if (!isOwnerUser) setIsPricingOpen(true);
+  }, [isOwnerUser]);
 
   const refreshAll = useCallback(async () => {
     await refreshProfile();
@@ -93,19 +71,26 @@ export function SiteHeader() {
     if (isOwnerUser) return;
     setSelectedPlanId(planId);
     setIsPricingOpen(false);
-    if (!user) { setPendingPlan(planId); setAuthModal({ open: true, tab: 'signup' }); return; }
+    if (!user) {
+      setPendingPlan(planId);
+      setAuthModal({ open: true, tab: 'signup' });
+      return;
+    }
     setIsCheckoutOpen(true);
   };
 
   const handleAuthSuccess = () => {
     void refreshAll();
-    if (pendingPlan && !isOwnerUser) { setSelectedPlanId(pendingPlan); setPendingPlan(null); setIsCheckoutOpen(true); }
+    if (pendingPlan && !isOwnerUser) {
+      setSelectedPlanId(pendingPlan);
+      setPendingPlan(null);
+      setIsCheckoutOpen(true);
+    }
   };
 
   return (
     <>
       <Header
-        navSlot={<MainNav />}
         toolsSlot={<div id={HEADER_TOOLS_ID} className="flex items-center gap-2" />}
         isAuthenticated={Boolean(user)}
         role={role}

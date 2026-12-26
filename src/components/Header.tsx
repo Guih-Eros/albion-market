@@ -1,11 +1,13 @@
 'use client';
 /* eslint-disable @next/next/no-img-element */
 
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { ROLE_BADGES, isMasterAdmin, isStaff, type AuthModalTab, type UserRole } from '@/types/auth';
+import { ROLE_BADGES, isMasterAdmin, isOwner, isStaff, type AuthModalTab, type UserRole } from '@/types/auth';
 
 export interface HeaderProps {
-  navSlot: ReactNode;
+  navSlot?: ReactNode;
   toolsSlot: ReactNode;
   isAuthenticated: boolean;
   role: UserRole;
@@ -20,6 +22,38 @@ export interface HeaderProps {
   onSignOut: () => void;
   bannerImageSrc?: string;
   bannerImageAlt?: string;
+}
+
+const BASE_NAV_ITEMS = [
+  { href: '/', label: 'Início' },
+  { href: '/ofertas', label: 'Ofertas' },
+  { href: '/tabela', label: 'Tabela' },
+] as const;
+
+const OWNER_PLANOS_ITEM = { href: '/planos', label: 'Planos' } as const;
+
+/** Abas principais de navegação; exibe `Planos` apenas para a conta Dono/Admin. */
+function HeaderMainNav({ showOwnerPlans }: { showOwnerPlans: boolean }) {
+  const pathname = usePathname();
+  const items = showOwnerPlans ? [...BASE_NAV_ITEMS, OWNER_PLANOS_ITEM] : BASE_NAV_ITEMS;
+
+  return (
+    <nav aria-label="Navegação principal" className="ml-6 flex shrink-0 items-center gap-1 rounded-lg border border-[#1F2937] bg-[#0B0F19] p-1">
+      {items.map((item) => {
+        const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={active ? 'page' : undefined}
+            className={`rounded-md px-4 py-2 text-sm font-semibold transition-colors ${active ? 'bg-[#F59E0B]/15 text-[#F59E0B]' : 'text-[#94A3B8] hover:bg-[#1E293B] hover:text-[#F8FAFC]'}`}
+          >
+            {item.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
 }
 
 /** Slot central do cabeçalho estruturado para futura imagem promocional ou aviso. */
@@ -43,8 +77,8 @@ function HeaderBannerSlot({ imageSrc, imageAlt }: { imageSrc?: string; imageAlt?
 }
 
 /**
- * Cabeçalho fixo desktop (`min-h-[132px]`) exibindo marca, Servidor Americas, abas de navegação,
- * banner central, ferramentas da página atual e badge dourado `DONO`.
+ * Cabeçalho fixo desktop (`min-h-[132px]`) exibindo marca, Servidor Americas, abas de navegação
+ * (com `Planos` exclusivo para Dono/Admin), banner central, ferramentas e badge de cargo.
  */
 export function Header({
   navSlot,
@@ -65,6 +99,7 @@ export function Header({
 }: HeaderProps) {
   const effectiveRole: UserRole = isOwnerUser && role !== 'admin' ? 'dono' : role;
   const badge = ROLE_BADGES[effectiveRole];
+  const canSeeOwnerPlans = !authLoading && (isOwnerUser || isOwner({ role: effectiveRole }));
   const staffMember = isOwnerUser || isStaff(effectiveRole);
   const masterAdmin = isOwnerUser || isMasterAdmin(effectiveRole);
   const showUpgradeButton = !isOwnerUser && !hasFullAccess && effectiveRole === 'free';
@@ -87,7 +122,6 @@ export function Header({
             <span className="text-[#F59E0B]">MAKER</span>
           </div>
         </div>
-
         <div className="flex items-center gap-2">
           <div id="badge-server-americas" className="inline-flex items-center gap-2 rounded-md border border-[#10B981]/40 bg-[#10B981]/15 px-2.5 py-1 text-xs font-semibold text-[#10B981]">
             <span className="h-2 w-2 rounded-full bg-[#10B981]" />
@@ -101,15 +135,13 @@ export function Header({
         </div>
       </div>
 
-      {navSlot}
+      {navSlot ?? <HeaderMainNav showOwnerPlans={canSeeOwnerPlans} />}
 
       <HeaderBannerSlot imageSrc={bannerImageSrc} imageAlt={bannerImageAlt} />
 
       <div className="flex shrink-0 items-center justify-end gap-2">
         {toolsSlot}
-
         <div aria-hidden="true" className="mx-1 h-8 w-px bg-[#1F2937]" />
-
         {authLoading ? (
           <div className="h-10 w-36 animate-pulse rounded-md border border-[#1F2937] bg-[#0B0F19]" />
         ) : !isAuthenticated ? (
@@ -127,7 +159,6 @@ export function Header({
               <span className="max-w-[128px] truncate font-medium text-[#F8FAFC]">{userDisplayName ?? 'Conta'}</span>
               <span className={`rounded px-2 py-0.5 text-[10px] font-extrabold tracking-wide ${badge.className}`}>{badge.label}</span>
             </div>
-
             {staffMember && (
               <button
                 id="btn-open-staff-panel"
@@ -142,13 +173,11 @@ export function Header({
                 {effectiveRole === 'dono' ? 'Painel Dono' : masterAdmin ? 'Painel Admin' : 'Painel Mod'}
               </button>
             )}
-
             {showUpgradeButton && (
               <button id="btn-header-subscribe-premium" type="button" onClick={onOpenPricing} className="inline-flex h-10 items-center rounded-md bg-[#F59E0B] px-3 text-xs font-bold text-[#0B0F19] hover:opacity-90">
                 Assinar Premium
               </button>
             )}
-
             <button id="btn-header-signout" type="button" onClick={onSignOut} className="inline-flex h-10 items-center rounded-md border border-[#1F2937] bg-[#0B0F19] px-3 text-xs font-medium text-[#94A3B8] hover:bg-[#1E293B] hover:text-[#F8FAFC]">
               Sair
             </button>
