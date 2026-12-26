@@ -2,10 +2,10 @@ name: Coletar Precos Albion (Americas)
 
 on:
   schedule:
-    # A cada 20 minutos: atualizacao ultrarrapida apenas dos itens ativos (is_active = true, is_hidden = false)
-    - cron: '13,33,53 * * * *'
-    # De hora em hora: atualizacao completa de todos os itens nao ocultos (ativos priorizados nos primeiros segundos)
-    - cron: '23 * * * *'
+    # A cada 30 minutos (48x/dia): atualizacao rapida apenas dos itens ativos (is_active = true)
+    - cron: '7,37 * * * *'
+    # A cada 2 horas (12x/dia): atualizacao de 100% do catalogo (ativos, inativos e ocultos)
+    - cron: '23 */2 * * *'
   workflow_dispatch:
     inputs:
       active_only:
@@ -44,16 +44,16 @@ jobs:
 
       - name: Executar coletor rapido (somente itens ativos)
         if: >-
-          (github.event_name == 'schedule' && github.event.schedule != '23 * * * *') ||
+          github.event.schedule == '7,37 * * * *' ||
           (github.event_name == 'workflow_dispatch' && inputs.active_only == true)
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node scripts/collector.mjs --active-only
 
-      - name: Executar coletor completo (todos os itens nao ocultos)
+      - name: Executar coletor completo (100% do catalogo, incluindo inativos e ocultos)
         if: >-
-          (github.event_name == 'schedule' && github.event.schedule == '23 * * * *') ||
+          github.event.schedule == '23 */2 * * *' ||
           (github.event_name == 'workflow_dispatch' && inputs.active_only != true)
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}

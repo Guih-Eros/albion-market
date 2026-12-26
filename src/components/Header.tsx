@@ -2,13 +2,11 @@
 /* eslint-disable @next/next/no-img-element */
 
 import type { ReactNode } from 'react';
-import { formatSilver } from '@/lib/formatters';
 import { ROLE_BADGES, isMasterAdmin, isStaff, type AuthModalTab, type UserRole } from '@/types/auth';
 
 export interface HeaderProps {
-  activeItemCount: number;
-  onOpenItemManager: () => void;
-  overlaySlot: ReactNode;
+  navSlot: ReactNode;
+  toolsSlot: ReactNode;
   isAuthenticated: boolean;
   role: UserRole;
   isOwnerUser: boolean;
@@ -45,13 +43,12 @@ function HeaderBannerSlot({ imageSrc, imageAlt }: { imageSrc?: string; imageAlt?
 }
 
 /**
- * Cabeçalho fixo desktop (`min-h-[132px]`) exibindo marca, Servidor Americas,
- * banner central, ferramentas operacionais e badge dourado `DONO` sem avisos de compra.
+ * Cabeçalho fixo desktop (`min-h-[132px]`) exibindo marca, Servidor Americas, abas de navegação,
+ * banner central, ferramentas da página atual e badge dourado `DONO`.
  */
 export function Header({
-  activeItemCount,
-  onOpenItemManager,
-  overlaySlot,
+  navSlot,
+  toolsSlot,
   isAuthenticated,
   role,
   isOwnerUser,
@@ -104,24 +101,12 @@ export function Header({
         </div>
       </div>
 
+      {navSlot}
+
       <HeaderBannerSlot imageSrc={bannerImageSrc} imageAlt={bannerImageAlt} />
 
       <div className="flex shrink-0 items-center justify-end gap-2">
-        <button
-          id="btn-manage-active-items"
-          type="button"
-          onClick={hasFullAccess ? onOpenItemManager : onOpenPricing}
-          title={hasFullAccess ? 'Gerenciar catálogo de itens ativos' : 'Disponível no plano Premium'}
-          className="inline-flex h-10 items-center gap-2 rounded-md border border-[#F59E0B]/50 bg-[#0B0F19] px-3 text-xs font-semibold text-[#F59E0B] transition-colors hover:bg-[#1E293B]"
-        >
-          <span>Gerenciar Itens Ativos</span>
-          <span className="rounded bg-[#F59E0B]/15 px-1.5 py-0.5 font-mono text-[11px] tabular-nums">{formatSilver(activeItemCount)}</span>
-          {!hasFullAccess && (
-            <span className="rounded border border-[#F59E0B]/40 bg-[#F59E0B]/20 px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#F59E0B]">PREMIUM</span>
-          )}
-        </button>
-
-        {overlaySlot}
+        {toolsSlot}
 
         <div aria-hidden="true" className="mx-1 h-8 w-px bg-[#1F2937]" />
 

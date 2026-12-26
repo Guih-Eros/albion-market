@@ -1,14 +1,15 @@
 'use client';
 /* eslint-disable @next/next/no-img-element */
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
+import { MaintenanceAuthForm } from '@/components/MaintenanceAuthForm';
 import { supabase } from '@/lib/supabase';
 import { isOwner } from '@/types/auth';
 
 /**
  * Gate global de Modo Manutenção (`src/components/MaintenanceGate.tsx`).
- * Permite acesso exclusivo à conta Dono (`role === 'dono'`, `check_is_owner` ou `leguihadm`)
+ * Exibe Login / Criar Conta; somente Dono/Admin (`check_is_owner`) acessa o site
  * enquanto `app_settings.maintenance_mode === true`.
  */
 export default function MaintenanceGate({ children }: { children: React.ReactNode }) {
@@ -16,12 +17,6 @@ export default function MaintenanceGate({ children }: { children: React.ReactNod
   const [maintenanceOn, setMaintenanceOn] = useState(true);
   const [message, setMessage] = useState('Estamos em manutenção programada. Voltamos em breve!');
   const [ownerConfirmedState, setOwnerConfirmedState] = useState(false);
-
-  const [showLogin, setShowLogin] = useState(false);
-  const [loginInput, setLoginInput] = useState('');
-  const [password, setPassword] = useState('');
-  const [authError, setAuthError] = useState('');
-  const [submitting, setSubmitting] = useState(false);
 
   const verifyOwnerStatus = useCallback(async (authUser: User): Promise<boolean> => {
     if (isOwner({ email: authUser.email, username: authUser.user_metadata?.username as string | undefined })) {
@@ -75,43 +70,6 @@ export default function MaintenanceGate({ children }: { children: React.ReactNod
     };
   }, [verifyOwnerStatus]);
 
-  async function handleOwnerLogin(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setAuthError('');
-    setSubmitting(true);
-
-    try {
-      const trimmed = loginInput.trim();
-      const { data: resolvedEmail } = await supabase.rpc('resolve_login_email', { login_input: trimmed });
-      const emailToUse =
-        typeof resolvedEmail === 'string' && resolvedEmail.includes('@')
-          ? resolvedEmail.trim()
-          : trimmed.includes('@')
-            ? trimmed
-            : `${trimmed.toLowerCase()}@silvermaker.com.br`;
-
-      const { data, error } = await supabase.auth.signInWithPassword({ email: emailToUse, password });
-      if (error || !data.user) {
-        setAuthError('Usuário ou senha inválidos.');
-        return;
-      }
-
-      const confirmed = await verifyOwnerStatus(data.user);
-      if (!confirmed) {
-        await supabase.auth.signOut();
-        setAuthError('Acesso negado: modo manutenção exclusivo para a conta dono.');
-        return;
-      }
-
-      setOwnerConfirmedState(true);
-      setShowLogin(false);
-    } catch {
-      setAuthError('Erro ao autenticar. Tente novamente.');
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
   async function handleDisableMaintenance() {
     await supabase
       .from('app_settings')
@@ -146,29 +104,7 @@ export default function MaintenanceGate({ children }: { children: React.ReactNod
           <h1 className="mb-2 text-2xl font-bold">Site Temporariamente Indisponível</h1>
           <p className="mb-6 text-sm text-[#94A3B8]">{message}</p>
 
-          {!showLogin ? (
-            <button type="button" onClick={() => setShowLogin(true)} className="text-xs text-[#94A3B8] underline underline-offset-4 transition hover:text-[#F59E0B]">
-              Acesso exclusivo do dono
-            </button>
-          ) : (
-            <form onSubmit={handleOwnerLogin} className="mt-4 space-y-3 border-t border-[#1F2937] pt-5 text-left">
-              <div>
-                <label className="mb-1 block text-xs text-[#94A3B8]">Usuário</label>
-                <input type="text" required autoComplete="username" value={loginInput} onChange={(e) => setLoginInput(e.target.value)} placeholder="Usuário" className="w-full rounded-lg border border-[#1F2937] bg-[#0B0F19] px-3 py-2 text-sm text-[#F8FAFC] focus:border-[#F59E0B] focus:outline-none" />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-[#94A3B8]">Senha</label>
-                <input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Senha" className="w-full rounded-lg border border-[#1F2937] bg-[#0B0F19] px-3 py-2 text-sm text-[#F8FAFC] focus:border-[#F59E0B] focus:outline-none" />
-              </div>
-              {authError && <p className="text-xs text-[#EF4444]">{authError}</p>}
-              <div className="flex items-center justify-end gap-2 pt-1">
-                <button type="button" onClick={() => setShowLogin(false)} className="rounded-lg px-3 py-2 text-xs text-[#94A3B8] hover:text-[#F8FAFC]">Cancelar</button>
-                <button type="submit" disabled={submitting} className="rounded-lg bg-[#F59E0B] px-4 py-2 text-xs font-bold text-[#0B0F19] hover:brightness-110 disabled:opacity-50">
-                  {submitting ? 'Entrando...' : 'Entrar'}
-                </button>
-              </div>
-            </form>
-          )}
+          <MaintenanceAuthForm verifyOwnerStatus={verifyOwnerStatus} onOwnerConfirmed={() => setOwnerConfirmedState(true)} />
         </div>
       </div>
     );

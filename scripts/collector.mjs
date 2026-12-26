@@ -46,7 +46,8 @@ async function fetchCatalogItems() {
   const pageSize = 1000;
   let from = 0;
 
-  const filters = ['select=item_id,is_active', 'is_hidden=eq.false'];
+  // Completo: 100% do catálogo (ativos, inativos e ocultos). Rápido: apenas is_active = true.
+  const filters = ['select=item_id,is_active'];
   if (ACTIVE_ONLY) filters.push('is_active=eq.true');
   filters.push('order=is_active.desc,item_id.asc');
   const query = filters.join('&');
