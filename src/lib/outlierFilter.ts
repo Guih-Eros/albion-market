@@ -9,7 +9,7 @@ export const MAX_REAL_CITY_MEDIAN_MULTIPLIER = 3;
 export const MAX_HIGH_QUALITY_BASE_MULTIPLIER = 2.5;
 
 /**
- * Índices pré-calculados em O(N) para validação instantânea Anti-Outlier sem loops aninhados.
+ * Índices pré-calculados em O(N) para validação instantânea de Filtrar Anomalias por cidade candidata.
  */
 export interface OutlierReferenceIndex {
   /** Mediana de `sell_price_min > 0` nas Cidades Reais por chave `${item_id}|${quality}`. */

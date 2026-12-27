@@ -19,8 +19,17 @@ export const REAL_CITIES = [
 /** Todas as localidades válidas como destino de venda, incluindo o Black Market. */
 export const ALL_SELL_CITIES = [...REAL_CITIES, 'Black Market'] as const;
 
+export const BEST_CITY_ORIGIN = 'BEST_CITY' as const;
+
 export type RealCity = (typeof REAL_CITIES)[number];
+export type BuyCityOption = RealCity | typeof BEST_CITY_ORIGIN;
 export type SellCity = (typeof ALL_SELL_CITIES)[number];
+
+/** Formata o rótulo amigável da cidade de origem selecionada (incluindo 'Melhor Cidade'). */
+export function formatBuyCityLabel(buyCity: BuyCityOption): string {
+  return buyCity === BEST_CITY_ORIGIN ? 'Melhor Cidade' : buyCity;
+}
+
 export type OrderSide = 'direct' | 'order';
 export type QuoteAlertLevel = 'fresh' | 'warning' | 'stale';
 export type QualityFilterOption = 'all' | 'q1-3' | 1 | 2 | 3 | 4 | 5;
@@ -76,9 +85,9 @@ export interface MarketPrice {
   updated_at: string;
 }
 
-/** Estado completo dos filtros da tabela principal de Market Flip e Anti-Outlier. */
+/** Estado completo dos filtros da tabela principal de Market Flip e Filtrar Anomalias. */
 export interface FlipFilterState {
-  buyCity: RealCity;
+  buyCity: BuyCityOption;
   buySide: OrderSide;
   sellCity: SellCity;
   sellSide: OrderSide;

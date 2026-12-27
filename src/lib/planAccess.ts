@@ -37,18 +37,18 @@ export const FREE_ACCESS_LIMITS: AccessLimits = {
   canUseAdvancedFilters: false,
 };
 
-/** Acesso completo para `premium`, `moderator` e `admin`. */
+/** Acesso completo para `premium` e `moderator` (sem edição do catálogo de itens ativos). */
 export const FULL_ACCESS_LIMITS: AccessLimits = {
   maxTableOffers: null,
   maxOverlayOffers: 60,
   minAllowedMarginPercent: null,
   maxAllowedMarginPercent: null,
   canUseOverlayConfig: true,
-  canManageActiveItems: true,
+  canManageActiveItems: false,
   canUseAdvancedFilters: true,
 };
 
-/** Acesso máximo sem cortes operacionais para a conta Dono (`role === 'dono'` / `leguihadm`). */
+/** Acesso máximo sem cortes operacionais para a conta Dono/Admin (`isOwner(profile)`). */
 export const OWNER_ACCESS_LIMITS: AccessLimits = {
   maxTableOffers: null,
   maxOverlayOffers: 100,

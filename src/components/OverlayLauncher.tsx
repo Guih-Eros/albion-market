@@ -145,13 +145,17 @@ export function OverlayLauncher({
         id="btn-open-overlay"
         type="button"
         onClick={handleToggleOverlay}
-        className={`inline-flex h-10 items-center gap-1.5 rounded-md border px-3.5 text-xs font-semibold transition-colors ${
+        className={`inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold transition-colors ${
           portalRoot
-            ? 'border-[#10B981]/60 bg-[#10B981]/15 text-[#10B981]'
-            : 'border-[#1F2937] bg-[#0B0F19] text-[#F8FAFC] hover:border-[#F59E0B]/50 hover:bg-[#1E293B]'
+            ? 'border-[#10B981]/60 bg-[#10B981]/15 text-[#10B981] hover:bg-[#10B981]/25'
+            : 'border-[#F59E0B]/60 bg-[#F59E0B]/15 text-[#F59E0B] hover:bg-[#F59E0B]/25'
         }`}
       >
-        <span>{portalRoot ? 'Fechar Overlay' : 'Abrir Overlay'}</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5 shrink-0">
+          <rect x="3" y="4" width="18" height="14" rx="2" />
+          <rect x="12" y="10" width="7" height="6" rx="1" fill="currentColor" fillOpacity="0.25" />
+        </svg>
+        <span>{portalRoot ? 'Fechar Overlay' : 'Overlay'}</span>
         <span className="font-mono text-[11px] text-[#10B981] tabular-nums">({formatSilver(overlayCount)})</span>
       </button>
 

@@ -4,8 +4,26 @@ const MINUTE_IN_MS = 60 * 1000;
 const HOUR_IN_MS = 60 * MINUTE_IN_MS;
 const DAY_IN_MS = 24 * HOUR_IN_MS;
 
-const WARNING_THRESHOLD_MS = 2 * HOUR_IN_MS;
-const STALE_THRESHOLD_MS = 6 * HOUR_IN_MS;
+const FRESH_MAX_AGE_MS = 24 * HOUR_IN_MS;
+const STALE_MIN_AGE_MS = 48 * HOUR_IN_MS;
+
+export interface QuoteAgeVisualStyle {
+  dot: string;
+  text: string;
+  hex: string;
+}
+
+/**
+ * Estilos visuais centralizados da idade da cotação:
+ * - `fresh` (<= 24h): Verde (`#10B981`)
+ * - `warning` (> 24h e < 48h): Laranja (`#F97316`)
+ * - `stale` (>= 48h ou sem data): Vermelho (`#EF4444`)
+ */
+export const QUOTE_AGE_STYLES: Record<QuoteAlertLevel, QuoteAgeVisualStyle> = {
+  fresh: { dot: 'bg-[#10B981]', text: 'text-[#10B981]', hex: '#10B981' },
+  warning: { dot: 'bg-[#F97316]', text: 'text-[#F97316]', hex: '#F97316' },
+  stale: { dot: 'bg-[#EF4444]', text: 'text-[#EF4444]', hex: '#EF4444' },
+};
 
 const silverFormatter = new Intl.NumberFormat('pt-BR', {
   maximumFractionDigits: 0,
@@ -123,9 +141,9 @@ export function formatRelativeTime(
 
 /**
  * Determina o nível de alerta da cotação com base na idade do registro UTC:
- * - `fresh`: até 2 horas
- * - `warning`: > 2 horas e <= 6 horas (#F97316)
- * - `stale`: > 6 horas ou ausente/inválida (#EF4444)
+ * - `fresh`: até 1 dia (`<= 24 horas`) -> Verde (`#10B981`)
+ * - `warning`: mais de 1 dia e menos de 2 dias (`> 24h` e `< 48h`) -> Laranja (`#F97316`)
+ * - `stale`: 2 dias ou mais (`>= 48 horas`) ou ausente/inválida -> Vermelho (`#EF4444`)
  */
 export function getQuoteAlertLevel(
   isoUtc: string | null | undefined,
@@ -137,11 +155,22 @@ export function getQuoteAlertLevel(
   }
 
   const elapsedMs = Math.max(0, nowMs - timestampMs);
-  if (elapsedMs > STALE_THRESHOLD_MS) {
+  if (elapsedMs >= STALE_MIN_AGE_MS) {
     return 'stale';
   }
-  if (elapsedMs > WARNING_THRESHOLD_MS) {
+  if (elapsedMs > FRESH_MAX_AGE_MS) {
     return 'warning';
   }
   return 'fresh';
+}
+
+/** Retorna as classes visuais (`dot`, `text`, `hex`) para um nível de alerta ou data ISO UTC. */
+export function getQuoteAgeStyle(
+  levelOrIso: QuoteAlertLevel | string | null | undefined,
+  nowMs?: number
+): QuoteAgeVisualStyle {
+  if (levelOrIso === 'fresh' || levelOrIso === 'warning' || levelOrIso === 'stale') {
+    return QUOTE_AGE_STYLES[levelOrIso];
+  }
+  return QUOTE_AGE_STYLES[getQuoteAlertLevel(levelOrIso, nowMs)];
 }

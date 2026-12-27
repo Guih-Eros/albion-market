@@ -12,6 +12,7 @@ import { CATEGORY_LABELS, type CatalogItem, type CatalogStatusFilter } from '@/t
 
 export interface ItemManagerModalProps {
   isOpen: boolean;
+  canManage: boolean;
   onClose: () => void;
 }
 
@@ -20,7 +21,7 @@ const CATEGORIES = Object.keys(CATEGORY_LABELS);
 const INPUT_CLS = 'mt-1 h-9 w-full rounded-md border border-[#1F2937] bg-[#0B0F19] px-2.5 text-xs text-[#F8FAFC] focus:border-[#F59E0B] focus:outline-none';
 type Patch = { is_active?: boolean; is_hidden?: boolean };
 
-export function ItemManagerModal({ isOpen, onClose }: ItemManagerModalProps) {
+export function ItemManagerModal({ isOpen, canManage, onClose }: ItemManagerModalProps) {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<string | 'all'>('all');
   const [tier, setTier] = useState<number | 'all'>('all');
@@ -43,29 +44,30 @@ export function ItemManagerModal({ isOpen, onClose }: ItemManagerModalProps) {
   };
 
   const fetchPage = useCallback(async (targetPage = page, targetSize = pageSize) => {
+    if (!canManage) return;
     setIsLoading(true);
     const res = await searchCatalogPage({ search, category, tier, status, page: targetPage, pageSize: targetSize });
     setItems(res.items);
     setTotalCount(res.totalMatched);
     if (res.errorMessage) setFeedback({ kind: 'error', text: res.errorMessage });
     setIsLoading(false);
-  }, [search, category, tier, status, page, pageSize]);
+  }, [canManage, search, category, tier, status, page, pageSize]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !canManage) return;
     const timer = setTimeout(() => { void fetchPage(page, pageSize); }, 180);
     return () => clearTimeout(timer);
-  }, [isOpen, fetchPage, page, pageSize]);
+  }, [isOpen, canManage, fetchPage, page, pageSize]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !canManage) return;
     const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, canManage, onClose]);
 
   useEffect(() => () => { if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current); }, []);
-  if (!isOpen) return null;
+  if (!isOpen || !canManage) return null;
 
   const isHiddenView = status === 'hidden';
   const selectedCount = selectedIds.size;
@@ -89,6 +91,7 @@ export function ItemManagerModal({ isOpen, onClose }: ItemManagerModalProps) {
   };
 
   const applySinglePatch = async (item: CatalogItem, patch: Patch, removeFromView: boolean, label: string) => {
+    if (!canManage) return;
     setRowBusy(item.item_id, true);
     setFeedback({ kind: 'saving', text: 'Salvando...' });
     const err = await updateCatalogItemsFlags([item.item_id], patch);
@@ -100,6 +103,7 @@ export function ItemManagerModal({ isOpen, onClose }: ItemManagerModalProps) {
   };
 
   const applyBatchPatch = async (patch: Patch, removeFromView: boolean, label: string) => {
+    if (!canManage) return;
     const ids = Array.from(selectedIds);
     if (ids.length === 0) return;
     setIsBatchSaving(true);

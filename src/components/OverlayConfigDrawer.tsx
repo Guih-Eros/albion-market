@@ -2,12 +2,13 @@
 
 import {
   ALL_SELL_CITIES,
+  BEST_CITY_ORIGIN,
   QUALITY_LABELS,
   REAL_CITIES,
+  type BuyCityOption,
   type FlipFilterState,
   type OrderSide,
   type QualityFilterOption,
-  type RealCity,
   type SellCity,
 } from '@/types/market';
 
@@ -32,12 +33,11 @@ const MAX_MARGIN_OPTIONS = [
   { label: 'Sem limite', value: 'none' },
 ] as const;
 const MAX_AGE_OPTIONS = [
-  { label: 'Qualquer idade', value: 'all' },
-  { label: 'Até 1 h', value: 1 },
-  { label: 'Até 2 h (fresh)', value: 2 },
-  { label: 'Até 6 h', value: 6 },
-  { label: 'Até 12 h', value: 12 },
-  { label: 'Até 24 h', value: 24 },
+  { label: 'Sem limite', value: 'all' },
+  { label: 'Até 6h', value: 6 },
+  { label: 'Até 12h', value: 12 },
+  { label: 'Até 24h (1 dia)', value: 24 },
+  { label: 'Até 48h (2 dias)', value: 48 },
 ] as const;
 
 const INPUT_CLS =
@@ -68,8 +68,8 @@ function CompactSideSwitch({ value, directLabel, orderLabel, onSelect }: {
 }
 
 /**
- * Abinha retrátil de configurações do Overlay (`460x640`), aplicando bloqueio
- * `30% – 50% (Plano Gratuito)` caso `hasFullAccess === false`.
+ * Abinha retrátil de configurações do Overlay (`460x640`), incluindo `Melhor Cidade` e `Filtrar Anomalias`,
+ * aplicando bloqueio `30% – 50% (Plano Gratuito)` caso `hasFullAccess === false`.
  */
 export function OverlayConfigDrawer({
   filters,
@@ -87,7 +87,7 @@ export function OverlayConfigDrawer({
   return (
     <section aria-label="Configurações e filtros do overlay" className="shrink-0 border-b border-[#1F2937] bg-[#111827] px-3.5 py-3 text-xs shadow-lg">
       <div className="flex items-center justify-between border-b border-[#1F2937] pb-2">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-[#F59E0B]">Filtros &amp; Anti-Outlier</span>
+        <span className="text-[11px] font-bold uppercase tracking-wider text-[#F59E0B]">Filtros &amp; Anomalias</span>
         <div className="flex items-center gap-1.5">
           <button
             type="button"
@@ -98,7 +98,7 @@ export function OverlayConfigDrawer({
             }`}
           >
             <span className={`h-1.5 w-1.5 rounded-full ${filters.antiOutlierEnabled ? 'bg-[#10B981]' : 'bg-[#94A3B8]/50'}`} />
-            <span>{filters.antiOutlierEnabled ? 'Anti-Outlier: Ativo' : 'Anti-Outlier: Off'}</span>
+            <span>{filters.antiOutlierEnabled ? 'Filtrar Anomalias: Ativo' : 'Filtrar Anomalias: Inativo'}</span>
           </button>
           <button type="button" onClick={onReset} className="rounded border border-[#1F2937] bg-[#0B0F19] px-2 py-0.5 text-[11px] font-medium text-[#94A3B8] hover:bg-[#1E293B] hover:text-[#F8FAFC]">Limpar</button>
           <button type="button" onClick={onClose} className="rounded border border-[#F59E0B]/50 bg-[#0B0F19] px-2 py-0.5 text-[11px] font-semibold text-[#F59E0B] hover:bg-[#1E293B]">Fechar</button>
@@ -109,7 +109,8 @@ export function OverlayConfigDrawer({
         <div className="grid grid-cols-2 gap-2">
           <div>
             <label htmlFor="ov-buy-city" className={LABEL_CLS}>Origem</label>
-            <select id="ov-buy-city" value={filters.buyCity} onChange={(e) => onChange({ buyCity: e.target.value as RealCity })} className={INPUT_CLS}>
+            <select id="ov-buy-city" value={filters.buyCity} onChange={(e) => onChange({ buyCity: e.target.value as BuyCityOption })} className={INPUT_CLS}>
+              <option value={BEST_CITY_ORIGIN}>★ Melhor Cidade</option>
               {REAL_CITIES.map((city) => <option key={city} value={city}>{city}</option>)}
             </select>
             <CompactSideSwitch value={filters.buySide} directLabel="Compra Direta" orderLabel="Ordem Compra" onSelect={(buySide) => onChange({ buySide })} />

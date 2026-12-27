@@ -1,13 +1,15 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import {
   ALL_SELL_CITIES,
+  BEST_CITY_ORIGIN,
   QUALITY_LABELS,
   REAL_CITIES,
+  type BuyCityOption,
   type FlipFilterState,
   type OrderSide,
   type QualityFilterOption,
-  type RealCity,
   type SellCity,
 } from '@/types/market';
 
@@ -15,6 +17,7 @@ export interface FlipFilterBarProps {
   filters: FlipFilterState;
   isLoading: boolean;
   isPro: boolean;
+  overlaySlot?: ReactNode;
   onChange: (patch: Partial<FlipFilterState>) => void;
   onReset: () => void;
   onRefresh: () => void;
@@ -29,8 +32,11 @@ const MAX_MARGIN_OPTIONS = [
   { label: '300%', value: '300' }, { label: 'Sem limite', value: 'none' },
 ] as const;
 const MAX_AGE_OPTIONS = [
-  { label: 'Qualquer idade', value: 'all' }, { label: 'Até 1 h', value: 1 }, { label: 'Até 2 h (fresh)', value: 2 },
-  { label: 'Até 6 h', value: 6 }, { label: 'Até 12 h', value: 12 }, { label: 'Até 24 h', value: 24 },
+  { label: 'Sem limite', value: 'all' },
+  { label: 'Até 6h', value: 6 },
+  { label: 'Até 12h', value: 12 },
+  { label: 'Até 24h (1 dia)', value: 24 },
+  { label: 'Até 48h (2 dias)', value: 48 },
 ] as const;
 
 const FIELD_CLS = 'mt-1 h-9 w-full rounded-md border border-[#1F2937] bg-[#0B0F19] px-2.5 text-xs text-[#F8FAFC] focus:border-[#F59E0B] focus:outline-none';
@@ -73,22 +79,23 @@ function SideToggle({ value, directLabel, orderLabel, onSelect }: {
 }
 
 /**
- * Barra de filtros: no Plano Gratuito libera Origem, Destino e Busca, e trava
- * a faixa de margem em `30% – 50% (Plano Gratuito)` com cadeado abrindo o `PricingModal`.
+ * Barra de filtros: inclui origem `Melhor Cidade`, proteção `Filtrar Anomalias`, botão `Overlay`
+ * imediatamente ao lado e trava a faixa `30% – 50%` no Plano Gratuito.
  */
-export function FlipFilterBar({ filters, isLoading, isPro, onChange, onReset, onRefresh, onOpenPricing }: FlipFilterBarProps) {
+export function FlipFilterBar({ filters, isLoading, isPro, overlaySlot, onChange, onReset, onRefresh, onOpenPricing }: FlipFilterBarProps) {
   const qualityValue = filters.excludeHighQuality && filters.quality === 'all' ? 'q1-3' : String(filters.quality);
   const maxMarginValue = filters.maxMarginPercent === null ? 'none' : String(filters.maxMarginPercent);
   const guardPro = (patch: Partial<FlipFilterState>) => (isPro ? onChange(patch) : onOpenPricing());
 
   return (
     <section aria-label="Filtros de rota e arbitragem" className="sm-surface-card space-y-4 p-5">
-      <div className="flex items-end justify-between border-b border-[#1F2937] pb-4">
-        <div className="flex items-end gap-5">
-          <div className="flex items-end gap-2.5">
+      <div className="flex items-end justify-between gap-4 border-b border-[#1F2937] pb-4">
+        <div className="flex items-end gap-4">
+          <div className="flex items-end gap-2">
             <div className="w-44">
               <label htmlFor="select-buy-city" className={ROUTE_LABEL_CLS}>Origem</label>
-              <select id="select-buy-city" value={filters.buyCity} onChange={(e) => onChange({ buyCity: e.target.value as RealCity })} className={FIELD_CLS}>
+              <select id="select-buy-city" value={filters.buyCity} onChange={(e) => onChange({ buyCity: e.target.value as BuyCityOption })} className={FIELD_CLS}>
+                <option value={BEST_CITY_ORIGIN}>★ Melhor Cidade</option>
                 {REAL_CITIES.map((city) => <option key={city} value={city}>{city}</option>)}
               </select>
             </div>
@@ -97,8 +104,8 @@ export function FlipFilterBar({ filters, isLoading, isPro, onChange, onReset, on
 
           <span aria-hidden="true" className="pb-2 font-mono text-sm text-[#F59E0B]">→</span>
 
-          <div className="flex items-end gap-2.5">
-            <div className="w-48">
+          <div className="flex items-end gap-2">
+            <div className="w-44">
               <label htmlFor="select-sell-city" className={ROUTE_LABEL_CLS}>Destino</label>
               <select id="select-sell-city" value={filters.sellCity} onChange={(e) => onChange({ sellCity: e.target.value as SellCity })} className={FIELD_CLS}>
                 {ALL_SELL_CITIES.map((city) => <option key={city} value={city}>{city}</option>)}
@@ -121,9 +128,11 @@ export function FlipFilterBar({ filters, isLoading, isPro, onChange, onReset, on
             }`}
           >
             <span className={`h-2 w-2 rounded-full ${filters.antiOutlierEnabled ? 'bg-[#10B981]' : 'bg-[#94A3B8]/50'}`} />
-            <span>{filters.antiOutlierEnabled ? 'Anti-Outlier: Ativo' : 'Anti-Outlier: Off'}</span>
+            <span>{filters.antiOutlierEnabled ? 'Filtrar Anomalias: Ativo' : 'Filtrar Anomalias: Inativo'}</span>
             {!isPro && <ProTag />}
           </button>
+
+          {overlaySlot}
 
           <button id="btn-refresh-prices" type="button" onClick={onRefresh} disabled={isLoading} className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-[#1F2937] bg-[#0B0F19] px-3 text-xs font-medium text-[#F8FAFC] hover:bg-[#1E293B] disabled:opacity-50">
             <span>{isLoading ? '...' : '↻'}</span>
@@ -187,7 +196,7 @@ export function FlipFilterBar({ filters, isLoading, isPro, onChange, onReset, on
         )}
 
         <div className="col-span-2">
-          <label htmlFor="select-max-age" className={LABEL_CLS}><span>Idade Máx.</span>{!isPro && <LockIcon />}</label>
+          <label htmlFor="select-max-age" className={LABEL_CLS}><span>Idade Máxima</span>{!isPro && <LockIcon />}</label>
           <select id="select-max-age" value={String(filters.maxAgeHours)} onClick={() => { if (!isPro) onOpenPricing(); }} onChange={(e) => guardPro({ maxAgeHours: e.target.value === 'all' ? 'all' : Number(e.target.value) })} className={FIELD_CLS}>
             {MAX_AGE_OPTIONS.map((opt) => <option key={String(opt.value)} value={String(opt.value)}>{opt.label}</option>)}
           </select>

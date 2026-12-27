@@ -39,7 +39,7 @@ export const PLANS_PAGE_COPY = {
   eyebrow: 'Planos SilverMaker • Servidor Americas',
   title: 'Escolha o plano ideal para dominar o mercado',
   subtitle:
-    'Compare os níveis de acesso à ferramenta de arbitragem, ao filtro Anti-Outlier, à janela flutuante e ao futuro módulo de aulas.',
+    'Compare os níveis de acesso à ferramenta de arbitragem, à proteção Filtrar Anomalias, à janela flutuante e ao futuro módulo de aulas.',
   faqTitle: 'Dúvidas rápidas',
   previewNotice: 'Modo Prévia — Nenhuma cobrança real será processada',
 } as const;
@@ -58,9 +58,8 @@ export const COMMERCIAL_PLANS: readonly CommercialPlanConfig[] = [
     ctaLabel: 'Assinar Plano',
     benefits: [
       'Todas as ofertas sem limite de margem',
-      'Paginação completa em todas as rotas',
-      'Filtros avançados (Anti-Outlier, Margem Máx, Qualidade e Encantamento)',
-      'Gerenciamento de itens ativos do catálogo',
+      'Paginação completa em todas as rotas (incluindo Melhor Cidade)',
+      'Filtros avançados (Filtrar Anomalias, Margem Máx, Qualidade e Encantamento)',
       'Janela flutuante (Overlay) completa com configuração ao vivo',
     ],
   },

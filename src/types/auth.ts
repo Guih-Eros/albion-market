@@ -107,9 +107,9 @@ export const PLAN_COMPARISON_FEATURES: readonly PlanComparisonFeature[] = [
   },
   {
     id: 'catalog',
-    feature: 'Catálogo & Filtros Avançados',
+    feature: 'Filtros Avançados de Mercado',
     freeDescription: 'Bloqueados no modo Gratuito',
-    proDescription: 'Gerenciar Itens Ativos + Anti-Outlier, Qualidade e Encant.',
+    proDescription: 'Filtrar Anomalias, Margem Máx, Tier, Qualidade e Encant.',
   },
 ] as const;
 

@@ -3,9 +3,20 @@
 import { useState } from 'react';
 import { CopyItemButton } from '@/components/CopyItemButton';
 import { OverlayConfigDrawer } from '@/components/OverlayConfigDrawer';
-import { formatMarginPercent, formatProfitSilver, formatRelativeTime, formatSilver } from '@/lib/formatters';
+import {
+  formatMarginPercent,
+  formatProfitSilver,
+  formatRelativeTime,
+  formatSilver,
+  getQuoteAgeStyle,
+} from '@/lib/formatters';
 import { getAccessLimits } from '@/lib/planAccess';
-import type { FlipFilterState, FlipOpportunity, QuoteAlertLevel } from '@/types/market';
+import {
+  BEST_CITY_ORIGIN,
+  formatBuyCityLabel,
+  type FlipFilterState,
+  type FlipOpportunity,
+} from '@/types/market';
 
 export interface OverlayContentProps {
   filters: FlipFilterState;
@@ -21,12 +32,6 @@ export interface OverlayContentProps {
   onRefresh?: () => void;
   onOpenPricing: () => void;
 }
-
-const AGE_STYLES: Record<QuoteAlertLevel, { dot: string; text: string }> = {
-  fresh: { dot: 'bg-[#10B981]', text: 'text-[#94A3B8]' },
-  warning: { dot: 'bg-[#F97316]', text: 'text-[#F97316]' },
-  stale: { dot: 'bg-[#EF4444]', text: 'text-[#EF4444]' },
-};
 
 function ConfigSlidersIcon() {
   return (
@@ -63,6 +68,7 @@ export function OverlayContent({
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const fullAccess = isOwnerUser || isPremium;
   const limits = getAccessLimits(fullAccess, isOwnerUser);
+  const isBestCityMode = filters.buyCity === BEST_CITY_ORIGIN;
 
   const buyModeLabel = filters.buySide === 'direct' ? 'Compra Direta' : 'Ordem de Compra';
   const sellModeLabel = filters.sellSide === 'direct' ? 'Venda Direta' : 'Ordem de Venda';
@@ -111,7 +117,7 @@ export function OverlayContent({
         </div>
 
         <p className="mt-1.5 truncate text-[11px] text-[#94A3B8]">
-          <strong className="text-[#F8FAFC]">{filters.buyCity}</strong> [{buyModeLabel}] →{' '}
+          <strong className="text-[#F8FAFC]">{formatBuyCityLabel(filters.buyCity)}</strong> [{buyModeLabel}] →{' '}
           <strong className="text-[#F59E0B]">{filters.sellCity}</strong> [{sellModeLabel}]
         </p>
 
@@ -143,25 +149,46 @@ export function OverlayContent({
         ) : (
           <>
             {visibleOpportunities.map((opp) => {
-              const buyAge = AGE_STYLES[opp.buy_alert_level];
-              const sellAge = AGE_STYLES[opp.sell_alert_level];
+              const buyAge = getQuoteAgeStyle(opp.buy_price_date);
+              const sellAge = getQuoteAgeStyle(opp.sell_price_date);
               return (
                 <article key={opp.id} className="px-3.5 py-2.5 transition-colors hover:bg-[#1E293B]/70">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1"><CopyItemButton itemName={opp.name_pt} itemId={opp.item_id} enchantment={opp.enchantment} tier={opp.tier} quality={opp.quality} /></div>
+                    <div className="min-w-0 flex-1">
+                      <CopyItemButton itemName={opp.name_pt} itemId={opp.item_id} enchantment={opp.enchantment} tier={opp.tier} quality={opp.quality} />
+                      {isBestCityMode && (
+                        <div className="mt-1">
+                          <span className="inline-block rounded border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-1.5 py-0.5 text-[10px] font-medium leading-tight text-[#F59E0B]">
+                            {opp.buy_city}
+                          </span>
+                        </div>
+                      )}
+                    </div>
                     <div className="shrink-0 text-right font-mono tabular-nums">
-                      <span className="inline-block rounded border border-[#10B981]/30 bg-[#10B981]/10 px-2 py-0.5 text-xs font-bold text-[#10B981]">{formatMarginPercent(opp.profit_margin)}</span>
-                      <div className="mt-1 text-[11px] font-semibold text-[#10B981]">{formatProfitSilver(opp.profit)}</div>
+                      <span className="inline-block rounded border border-[#10B981]/30 bg-[#10B981]/10 px-2 py-0.5 text-sm font-semibold text-[#10B981] tabular-nums">{formatMarginPercent(opp.profit_margin)}</span>
+                      <div className="mt-1 text-sm font-semibold text-[#10B981] tabular-nums">{formatProfitSilver(opp.profit)}</div>
                     </div>
                   </div>
-                  <div className="mt-2 grid grid-cols-2 gap-2 rounded border border-[#1F2937] bg-[#111827]/80 px-2.5 py-1.5 font-mono text-[11px] tabular-nums">
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-[#94A3B8]">C: <strong className="text-[#F8FAFC]">{formatSilver(opp.buy_price)}</strong></span>
-                      <span className={`inline-flex items-center gap-1 text-[10px] ${buyAge.text}`}><span className={`h-1.5 w-1.5 rounded-full ${buyAge.dot}`} />{formatRelativeTime(opp.buy_price_date)}</span>
+                  <div className="mt-2 grid grid-cols-2 gap-2 rounded border border-[#1F2937] bg-[#111827]/80 px-2.5 py-1.5 font-mono tabular-nums">
+                    <div>
+                      <div className="flex items-baseline justify-between gap-1">
+                        <span className="text-[11px] text-[#94A3B8]">C:</span>
+                        <span className="text-sm font-semibold text-[#F8FAFC] tabular-nums">{formatSilver(opp.buy_price)}</span>
+                      </div>
+                      <div className={`mt-0.5 flex items-center justify-end gap-1 text-[10px] leading-tight ${buyAge.text}`}>
+                        <span className={`h-1.5 w-1.5 rounded-full ${buyAge.dot}`} />
+                        <span>{formatRelativeTime(opp.buy_price_date)}</span>
+                      </div>
                     </div>
-                    <div className="flex items-center justify-between gap-1 border-l border-[#1F2937] pl-2">
-                      <span className="text-[#94A3B8]">V: <strong className="text-[#F8FAFC]">{formatSilver(opp.sell_price)}</strong></span>
-                      <span className={`inline-flex items-center gap-1 text-[10px] ${sellAge.text}`}><span className={`h-1.5 w-1.5 rounded-full ${sellAge.dot}`} />{formatRelativeTime(opp.sell_price_date)}</span>
+                    <div className="border-l border-[#1F2937] pl-2">
+                      <div className="flex items-baseline justify-between gap-1">
+                        <span className="text-[11px] text-[#94A3B8]">V:</span>
+                        <span className="text-sm font-semibold text-[#F8FAFC] tabular-nums">{formatSilver(opp.sell_price)}</span>
+                      </div>
+                      <div className={`mt-0.5 flex items-center justify-end gap-1 text-[10px] leading-tight ${sellAge.text}`}>
+                        <span className={`h-1.5 w-1.5 rounded-full ${sellAge.dot}`} />
+                        <span>{formatRelativeTime(opp.sell_price_date)}</span>
+                      </div>
                     </div>
                   </div>
                 </article>

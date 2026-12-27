@@ -3,22 +3,30 @@
 import { useMemo, useState, useSyncExternalStore, type DragEvent, type ReactNode } from 'react';
 import { CopyItemButton } from '@/components/CopyItemButton';
 import { TablePagination } from '@/components/TablePagination';
-import { formatMarginPercent, formatProfitSilver, formatRelativeTime, formatSilver } from '@/lib/formatters';
+import {
+  formatMarginPercent,
+  formatProfitSilver,
+  formatRelativeTime,
+  formatSilver,
+  getQuoteAgeStyle,
+} from '@/lib/formatters';
 import { FREE_ACCESS_LIMITS } from '@/lib/planAccess';
 import type { AuthModalTab } from '@/types/auth';
-import type { FlipOpportunity, FlipPageSize, QuoteAlertLevel } from '@/types/market';
+import { BEST_CITY_ORIGIN, type BuyCityOption, type FlipOpportunity, type FlipPageSize } from '@/types/market';
 
 export type FlipColumnId = 'item' | 'buy' | 'margin' | 'sell' | 'profit';
 type SortDirection = 'desc' | 'asc';
 
 export interface FlipTableProps {
   opportunities: FlipOpportunity[];
+  originCity: BuyCityOption;
   totalRouteCount: number;
   totalHiddenCount: number;
   activeItemCount: number;
   isLoading: boolean;
   resetToken: string;
   isPremium: boolean;
+  isOwnerUser?: boolean;
   isAuthenticated: boolean;
   onOpenItemManager: () => void;
   onOpenAuth: (tab: AuthModalTab) => void;
@@ -30,11 +38,6 @@ const DEFAULT_COLUMNS_JSON = JSON.stringify(DEFAULT_COLUMNS);
 const STORAGE_KEY = 'silvermaker:flip-columns:v1';
 const FREE_LIMIT = FREE_ACCESS_LIMITS.maxTableOffers ?? 5;
 const COLUMN_LABELS: Record<FlipColumnId, string> = { item: 'Item', buy: 'Compra', margin: 'Margem', sell: 'Venda', profit: 'Lucro' };
-const AGE_COLORS: Record<QuoteAlertLevel, { dot: string; text: string }> = {
-  fresh: { dot: 'bg-[#10B981]', text: 'text-[#94A3B8]' },
-  warning: { dot: 'bg-[#F97316]', text: 'text-[#F97316]' },
-  stale: { dot: 'bg-[#EF4444]', text: 'text-[#EF4444]' },
-};
 const columnListeners = new Set<() => void>();
 let fallbackColumnsJson: string | null = null;
 
@@ -69,23 +72,34 @@ function compareRows(a: FlipOpportunity, b: FlipOpportunity, key: FlipColumnId):
   if (key === 'sell') return a.sell_price - b.sell_price;
   return a.profit - b.profit || a.profit_margin - b.profit_margin;
 }
-function renderCell(col: FlipColumnId, opp: FlipOpportunity): ReactNode {
+function renderCell(col: FlipColumnId, opp: FlipOpportunity, showBuyCityTag: boolean): ReactNode {
   if (col === 'item') return <td key={col} className="px-5 py-3 text-left"><CopyItemButton itemName={opp.name_pt} itemId={opp.item_id} tier={opp.tier} enchantment={opp.enchantment} quality={opp.quality} /></td>;
   if (col === 'buy' || col === 'sell') {
     const isBuy = col === 'buy';
-    const age = AGE_COLORS[isBuy ? opp.buy_alert_level : opp.sell_alert_level];
+    const dateIso = isBuy ? opp.buy_price_date : opp.sell_price_date;
+    const age = getQuoteAgeStyle(dateIso);
     return (
       <td key={col} className="px-4 py-3 text-center tabular-nums">
-        <div className="font-mono text-sm font-semibold text-[#F8FAFC]">{formatSilver(isBuy ? opp.buy_price : opp.sell_price)}</div>
-        <div className={`mt-1 inline-flex items-center justify-center gap-1.5 font-mono text-[11px] ${age.text}`}><span className={`h-1.5 w-1.5 rounded-full ${age.dot}`} /><span>{formatRelativeTime(isBuy ? opp.buy_price_date : opp.sell_price_date)}</span></div>
+        <div className="font-mono text-base font-semibold text-[#F8FAFC] tabular-nums">{formatSilver(isBuy ? opp.buy_price : opp.sell_price)}</div>
+        {isBuy && showBuyCityTag && (
+          <div className="mt-0.5">
+            <span className="inline-block rounded border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-1.5 py-0.5 text-[10px] font-medium leading-tight text-[#F59E0B]">
+              {opp.buy_city}
+            </span>
+          </div>
+        )}
+        <div className={`mt-0.5 inline-flex items-center justify-center gap-1 font-mono text-[10px] leading-tight ${age.text}`}>
+          <span className={`h-1.5 w-1.5 rounded-full ${age.dot}`} />
+          <span>{formatRelativeTime(dateIso)}</span>
+        </div>
       </td>
     );
   }
-  if (col === 'margin') return <td key={col} className="px-4 py-3 text-center tabular-nums"><span className="inline-block rounded border border-[#10B981]/30 bg-[#10B981]/10 px-2.5 py-1 font-mono text-sm font-bold text-[#10B981]">{formatMarginPercent(opp.profit_margin)}</span></td>;
-  return <td key={col} className="px-4 py-3 text-center font-mono text-sm font-bold text-[#10B981] tabular-nums">{formatProfitSilver(opp.profit)}</td>;
+  if (col === 'margin') return <td key={col} className="px-4 py-3 text-center tabular-nums"><span className="inline-block rounded border border-[#10B981]/30 bg-[#10B981]/10 px-2.5 py-1 font-mono text-base font-semibold text-[#10B981] tabular-nums">{formatMarginPercent(opp.profit_margin)}</span></td>;
+  return <td key={col} className="px-4 py-3 text-center font-mono text-base font-semibold text-[#10B981] tabular-nums">{formatProfitSilver(opp.profit)}</td>;
 }
 
-export function FlipTable({ opportunities, totalRouteCount, totalHiddenCount, activeItemCount, isLoading, resetToken, isPremium, isAuthenticated, onOpenItemManager, onOpenAuth, onOpenPricing }: FlipTableProps) {
+export function FlipTable({ opportunities, originCity, totalRouteCount, totalHiddenCount, activeItemCount, isLoading, resetToken, isPremium, isOwnerUser = false, isAuthenticated, onOpenItemManager, onOpenAuth, onOpenPricing }: FlipTableProps) {
   const columnsRaw = useSyncExternalStore(subscribeColumns, getColumnsSnapshot, () => DEFAULT_COLUMNS_JSON);
   const columnOrder = useMemo(() => parseColumns(columnsRaw), [columnsRaw]);
   const [sortKey, setSortKey] = useState<FlipColumnId>('margin');
@@ -95,6 +109,7 @@ export function FlipTable({ opportunities, totalRouteCount, totalHiddenCount, ac
   const [dragCol, setDragCol] = useState<FlipColumnId | null>(null);
   const [overCol, setOverCol] = useState<FlipColumnId | null>(null);
 
+  const showBuyCityTag = originCity === BEST_CITY_ORIGIN;
   const scopeKey = `${resetToken}|${sortKey}|${sortDir}|${pageSize}`;
   const sortedRows = useMemo(() => {
     const copy = [...opportunities];
@@ -134,8 +149,14 @@ export function FlipTable({ opportunities, totalRouteCount, totalHiddenCount, ac
     return (
       <section className="sm-surface-card flex flex-col items-center justify-center px-6 py-14 text-center">
         <p className="text-base font-semibold text-[#F8FAFC]">Nenhum item ativo selecionado para monitoramento</p>
-        <p className="mt-1.5 max-w-lg text-xs text-[#94A3B8]">Ative itens em <code className="font-mono text-[#F8FAFC]">items_catalog</code> para listar as melhores ofertas.</p>
-        <button type="button" onClick={isPremium ? onOpenItemManager : onOpenPricing} className="mt-5 rounded-md border border-[#F59E0B]/60 bg-[#0B0F19] px-4 py-2 text-xs font-semibold text-[#F59E0B] hover:bg-[#1E293B]">{isPremium ? 'Gerenciar Itens Ativos' : 'Desbloquear Todas as Ofertas (Premium)'}</button>
+        <p className="mt-1.5 max-w-lg text-xs text-[#94A3B8]">
+          {isOwnerUser ? 'Ative itens no catálogo para listar as melhores ofertas.' : 'O catálogo de itens ativos está sendo atualizado pela administração.'}
+        </p>
+        {isOwnerUser && (
+          <button type="button" onClick={onOpenItemManager} className="mt-5 rounded-md border border-[#F59E0B]/60 bg-[#0B0F19] px-4 py-2 text-xs font-semibold text-[#F59E0B] hover:bg-[#1E293B]">
+            Gerenciar Itens Ativos
+          </button>
+        )}
       </section>
     );
   }
@@ -172,7 +193,7 @@ export function FlipTable({ opportunities, totalRouteCount, totalHiddenCount, ac
               })}
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#1F2937]">{visibleRows.map((opp) => <tr key={opp.id} className="sm-interactive-row">{columnOrder.map((col) => renderCell(col, opp))}</tr>)}</tbody>
+          <tbody className="divide-y divide-[#1F2937]">{visibleRows.map((opp) => <tr key={opp.id} className="sm-interactive-row">{columnOrder.map((col) => renderCell(col, opp, showBuyCityTag))}</tr>)}</tbody>
         </table>
       </div>
       {isPremium ? (

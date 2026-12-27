@@ -4,7 +4,7 @@ import { calculateFlips, DEFAULT_FLIP_FILTERS } from '@/lib/flipCalculator';
 import { enforcePlanAccess, normalizeSupabaseProfile, resolveEffectiveFilters } from '@/lib/planAccess';
 import { hasFullAccess } from '@/types/auth';
 import {
-  ALL_SELL_CITIES, REAL_CITIES, type CatalogItem, type FlipFilterState,
+  ALL_SELL_CITIES, BEST_CITY_ORIGIN, REAL_CITIES, type BuyCityOption, type CatalogItem, type FlipFilterState,
   type MarketPrice, type OrderSide, type PublicDatabase, type RealCity, type SellCity,
 } from '@/types/market';
 
@@ -33,7 +33,12 @@ function sanitizeIncomingFilters(payload: Record<string, unknown>): FlipFilterSt
   const rawOriginSide = String(payload.originOrderType ?? nested.buySide ?? DEFAULT_FLIP_FILTERS.buySide);
   const rawDestSide = String(payload.destOrderType ?? nested.sellSide ?? DEFAULT_FLIP_FILTERS.sellSide);
 
-  const buyCity: RealCity = (REAL_CITIES as readonly string[]).includes(rawOrigin) ? (rawOrigin as RealCity) : DEFAULT_FLIP_FILTERS.buyCity;
+  const buyCity: BuyCityOption =
+    rawOrigin === BEST_CITY_ORIGIN
+      ? BEST_CITY_ORIGIN
+      : (REAL_CITIES as readonly string[]).includes(rawOrigin)
+        ? (rawOrigin as RealCity)
+        : DEFAULT_FLIP_FILTERS.buyCity;
   const sellCity: SellCity = (ALL_SELL_CITIES as readonly string[]).includes(rawDest) ? (rawDest as SellCity) : DEFAULT_FLIP_FILTERS.sellCity;
   const buySide: OrderSide = rawOriginSide === 'order' ? 'order' : 'direct';
   const sellSide: OrderSide = rawDestSide === 'direct' ? 'direct' : 'order';
