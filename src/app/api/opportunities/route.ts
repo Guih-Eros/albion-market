@@ -2,22 +2,12 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { NextResponse, type NextRequest } from 'next/server';
 import { calculateFlips, DEFAULT_FLIP_FILTERS } from '@/lib/flipCalculator';
 import { enforcePlanAccess, normalizeSupabaseProfile, resolveEffectiveFilters } from '@/lib/planAccess';
+import { getServerMarketSnapshot, memoizeInSnapshot } from '@/lib/serverMarketSnapshot';
 import { hasFullAccess } from '@/types/auth';
 import {
-  ALL_SELL_CITIES, BEST_CITY_ORIGIN, REAL_CITIES, type BuyCityOption, type CatalogItem, type FlipFilterState,
-  type MarketPrice, type OrderSide, type PublicDatabase, type RealCity, type SellCity,
+  ALL_SELL_CITIES, BEST_CITY_ORIGIN, REAL_CITIES, type BuyCityOption, type FlipFilterState,
+  type OrderSide, type PublicDatabase, type RealCity, type SellCity,
 } from '@/types/market';
-
-interface ServerMarketCache {
-  expiresAtMs: number;
-  fetchedAtIso: string;
-  totalCatalogCount: number;
-  activeItems: CatalogItem[];
-  prices: MarketPrice[];
-}
-
-const SNAPSHOT_TTL_MS = 20_000;
-let cachedSnapshot: ServerMarketCache | null = null;
 
 function extractBearerToken(req: NextRequest): string | null {
   const header = req.headers.get('authorization') ?? '';
@@ -87,61 +77,6 @@ async function resolveServerFullAccess(req: NextRequest, supabaseUrl: string, su
   return hasFullAccess(normalizeSupabaseProfile(row, authData.user, rpcOwner));
 }
 
-async function loadServerMarketSnapshot(client: SupabaseClient<PublicDatabase>, forceRefresh: boolean): Promise<ServerMarketCache> {
-  const nowMs = Date.now();
-  if (!forceRefresh && cachedSnapshot && cachedSnapshot.expiresAtMs > nowMs) return cachedSnapshot;
-
-  const fetchedAtIso = new Date(nowMs).toISOString();
-  const countPromise = client.from('items_catalog').select('*', { count: 'exact', head: true });
-  const activeItems: CatalogItem[] = [];
-  let from = 0;
-
-  while (true) {
-    const { data, error } = await client
-      .from('items_catalog').select('*').eq('is_active', true).eq('is_hidden', false)
-      .order('tier', { ascending: true }).order('item_id', { ascending: true }).range(from, from + 999);
-
-    if (error) throw new Error(error.message);
-    const rows = (data ?? []) as CatalogItem[];
-    activeItems.push(...rows);
-    if (rows.length < 1000) break;
-    from += 1000;
-  }
-
-  const countRes = await countPromise;
-  if (countRes.error) throw new Error(countRes.error.message);
-
-  let prices: MarketPrice[] = [];
-  if (activeItems.length > 0) {
-    const batches: string[][] = [];
-    for (let i = 0; i < activeItems.length; i += 22) {
-      batches.push(activeItems.slice(i, i + 22).map((item) => item.item_id));
-    }
-    const responses = await Promise.all(
-      batches.map(async (ids) => {
-        const { data, error } = await client
-          .from('market_prices')
-          .select('*')
-          .in('city', [...ALL_SELL_CITIES])
-          .in('item_id', ids)
-          .limit(1000);
-        if (error) throw new Error(error.message);
-        return (data ?? []) as MarketPrice[];
-      })
-    );
-    prices = responses.flat();
-  }
-
-  cachedSnapshot = {
-    expiresAtMs: nowMs + SNAPSHOT_TTL_MS,
-    fetchedAtIso,
-    totalCatalogCount: countRes.count ?? activeItems.length,
-    activeItems,
-    prices,
-  };
-  return cachedSnapshot;
-}
-
 /** `POST /api/opportunities` — calcula flips no servidor e aplica `enforcePlanAccess` antes da rede. */
 export async function POST(req: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
@@ -164,12 +99,15 @@ export async function POST(req: NextRequest) {
     });
     const [serverHasFullAccess, snapshot] = await Promise.all([
       resolveServerFullAccess(req, supabaseUrl, supabaseAnonKey),
-      loadServerMarketSnapshot(serverClient, Boolean(body.forceRefresh)),
+      getServerMarketSnapshot(serverClient, Boolean(body.forceRefresh)),
     ]);
 
     const effectiveFilters = resolveEffectiveFilters(sanitizeIncomingFilters(body), serverHasFullAccess);
     const calcFilters = serverHasFullAccess ? effectiveFilters : { ...effectiveFilters, minMargin: 0 };
-    const enforced = enforcePlanAccess(calculateFlips(snapshot.activeItems, snapshot.prices, calcFilters), serverHasFullAccess);
+    const cacheKey = `${serverHasFullAccess ? 'full' : 'free'}:${JSON.stringify(calcFilters)}`;
+    const enforced = memoizeInSnapshot(snapshot, cacheKey, () =>
+      enforcePlanAccess(calculateFlips(snapshot.activeItems, snapshot.prices, calcFilters), serverHasFullAccess)
+    );
 
     return NextResponse.json(
       {
@@ -182,7 +120,7 @@ export async function POST(req: NextRequest) {
         fetchedAtIso: snapshot.fetchedAtIso,
         errorMessage: null,
       },
-      { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+      { headers: { 'Cache-Control': 'private, no-store' } }
     );
   } catch (err) {
     return NextResponse.json(

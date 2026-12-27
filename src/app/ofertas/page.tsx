@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { FlipFilterBar } from '@/components/FlipFilterBar';
 import { FlipTable } from '@/components/FlipTable';
@@ -29,6 +29,7 @@ export default function OfertasPage() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isManagerOpen, setIsManagerOpen] = useState<boolean>(false);
 
+  const hasFetchedOnce = useRef(false);
   const effectiveFilters = useMemo(() => resolveEffectiveFilters(filters, hasFullAccessUser), [filters, hasFullAccessUser]);
 
   const reloadOpportunities = useCallback(async (forceRefresh = true) => {
@@ -44,7 +45,8 @@ export default function OfertasPage() {
       fetchSecureOpportunities(effectiveFilters, { signal: controller.signal })
         .then((next) => { if (!controller.signal.aborted) { setServerPayload(next); setIsLoading(false); } })
         .catch(() => { if (!controller.signal.aborted) setIsLoading(false); });
-    }, 160);
+    }, hasFetchedOnce.current ? 160 : 0);
+    hasFetchedOnce.current = true;
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [effectiveFilters, user?.id, role]);
 

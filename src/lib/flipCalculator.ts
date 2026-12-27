@@ -15,7 +15,7 @@ const HOUR_IN_MS = 60 * 60 * 1000;
 const REAL_CITY_SET = new Set<string>(REAL_CITIES);
 
 export const DEFAULT_FLIP_FILTERS: FlipFilterState = {
-  buyCity: 'Caerleon',
+  buyCity: BEST_CITY_ORIGIN,
   buySide: 'direct',
   sellCity: 'Black Market',
   sellSide: 'order',
