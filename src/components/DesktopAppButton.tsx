@@ -82,6 +82,7 @@ export function DesktopAppButton() {
     <a
       id="btn-download-desktop-app"
       href="/api/download/desktop"
+      download="SilverMaker-Windows.exe"
       title="Baixar SilverMaker Desktop para Windows (.exe)"
       className="inline-flex h-10 items-center gap-1.5 rounded-md border border-[#10B981]/45 bg-[#10B981]/10 px-3 text-xs font-semibold text-[#10B981] transition-colors hover:bg-[#10B981]/20"
     >
