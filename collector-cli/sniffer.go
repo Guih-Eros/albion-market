@@ -2,40 +2,18 @@ package main
 
 import (
 	"bufio"
-	"compress/gzip"
-	"encoding/json"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"time"
 )
 
-const (
-	aodpLatestReleaseAPI = "https://api.github.com/repos/ao-data/albiondata-client/releases/latest"
-	aodpFallbackAssetURL = "https://github.com/ao-data/albiondata-client/releases/download/0.1.62/update-windows-amd64.exe.gz"
-)
-
-// PacketEngine gerencia o motor passivo de leitura de pacotes do Albion (direcionado apenas ao localhost).
+// PacketEngine inicia o albiondata-client local (na mesma pasta do coletor) apontado apenas ao localhost.
 type PacketEngine struct {
 	cmd *exec.Cmd
-}
-
-func engineBinaryPath() string {
-	base, err := os.UserCacheDir()
-	if err != nil || base == "" {
-		base = "."
-	}
-	dir := filepath.Join(base, "SilverMakerCollector", "engine")
-	_ = os.MkdirAll(dir, 0o755)
-	if runtime.GOOS == "windows" {
-		return filepath.Join(dir, "albiondata-client.exe")
-	}
-	return filepath.Join(dir, "albiondata-client")
 }
 
 // CheckNpcap verifica no Windows se o driver Npcap esta instalado.
@@ -55,83 +33,32 @@ func CheckNpcap() bool {
 	return false
 }
 
-func resolveDownloadURL() string {
-	client := &http.Client{Timeout: 10 * time.Second}
-	req, _ := http.NewRequest(http.MethodGet, aodpLatestReleaseAPI, nil)
-	req.Header.Set("User-Agent", "SilverMaker-Collector/"+AppVersion)
-	resp, err := client.Do(req)
-	if err != nil || resp.StatusCode != http.StatusOK {
-		if resp != nil {
-			_ = resp.Body.Close()
-		}
-		return aodpFallbackAssetURL
+func findEngineBinary() (string, error) {
+	binName := "albiondata-client"
+	if runtime.GOOS == "windows" {
+		binName = "albiondata-client.exe"
 	}
-	defer resp.Body.Close()
 
-	var release struct {
-		Assets []struct {
-			Name               string `json:"name"`
-			BrowserDownloadURL string `json:"browser_download_url"`
-		} `json:"assets"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&release); err != nil {
-		return aodpFallbackAssetURL
-	}
-	for _, asset := range release.Assets {
-		if strings.EqualFold(asset.Name, "update-windows-amd64.exe.gz") && asset.BrowserDownloadURL != "" {
-			return asset.BrowserDownloadURL
+	// 1. Procura na mesma pasta do executavel SilverMaker-Collector.exe
+	if exePath, err := os.Executable(); err == nil {
+		localPath := filepath.Join(filepath.Dir(exePath), binName)
+		if info, err := os.Stat(localPath); err == nil && !info.IsDir() {
+			return localPath, nil
 		}
 	}
-	return aodpFallbackAssetURL
-}
 
-func ensureEngineBinary() (string, error) {
-	binPath := engineBinaryPath()
-	if info, err := os.Stat(binPath); err == nil && info.Size() > 1024*1024 {
-		return binPath, nil
+	// 2. Procura na pasta atual
+	if info, err := os.Stat(binName); err == nil && !info.IsDir() {
+		abs, _ := filepath.Abs(binName)
+		return abs, nil
 	}
 
-	if runtime.GOOS != "windows" {
-		return "", fmt.Errorf("download automatico do motor esta configurado para Windows (.exe)")
+	// 3. Procura no PATH do sistema
+	if found, err := exec.LookPath(binName); err == nil {
+		return found, nil
 	}
 
-	downloadURL := resolveDownloadURL()
-	fmt.Println("[3/3] Baixando motor passivo de leitura do Albion (apenas na 1a execucao)...")
-
-	client := &http.Client{Timeout: 120 * time.Second}
-	resp, err := client.Get(downloadURL)
-	if err != nil {
-		return "", fmt.Errorf("falha ao baixar motor de captura: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("falha ao baixar motor de captura (HTTP %d)", resp.StatusCode)
-	}
-
-	gz, err := gzip.NewReader(resp.Body)
-	if err != nil {
-		return "", fmt.Errorf("falha ao abrir arquivo compactado do motor: %w", err)
-	}
-	defer gz.Close()
-
-	tmpPath := binPath + ".tmp"
-	out, err := os.Create(tmpPath)
-	if err != nil {
-		return "", fmt.Errorf("falha ao criar arquivo do motor: %w", err)
-	}
-	if _, err := io.Copy(out, gz); err != nil {
-		_ = out.Close()
-		_ = os.Remove(tmpPath)
-		return "", fmt.Errorf("falha ao extrair motor de captura: %w", err)
-	}
-	_ = out.Close()
-
-	if err := os.Rename(tmpPath, binPath); err != nil {
-		return "", fmt.Errorf("falha ao finalizar motor de captura: %w", err)
-	}
-	fmt.Println("      [OK] Motor de captura pronto.")
-	return binPath, nil
+	return "", fmt.Errorf("arquivo %s nao encontrado na pasta do coletor (extraia o ZIP completo antes de abrir)", binName)
 }
 
 // Start inicia o motor passivo apontado EXCLUSIVAMENTE para http://127.0.0.1:47821.
@@ -141,12 +68,12 @@ func (e *PacketEngine) Start() error {
 		fmt.Println("[ATENCAO] Driver Npcap nao encontrado neste Windows!")
 		fmt.Println("          Sem o Npcap, nenhum coletor consegue ler os precos do Albion.")
 		fmt.Println("          1) Baixe e instale: https://npcap.com/#download")
-		fmt.Println("          2) Durante a instalacao, marque 'Install Npcap in WinPcap API-compatible Mode'.")
+		fmt.Println("          2) Marque 'Install Npcap in WinPcap API-compatible Mode'.")
 		fmt.Println("          3) Depois abra este Coletor CMD novamente.")
 		fmt.Println("------------------------------------------------------------------------")
 	}
 
-	binPath, err := ensureEngineBinary()
+	binPath, err := findEngineBinary()
 	if err != nil {
 		return err
 	}
@@ -154,7 +81,6 @@ func (e *PacketEngine) Start() error {
 	// -i aponta 100% para nossa ponte local (nada vai para servidor publico)
 	// -p noop desativa qualquer envio de dados privados
 	cmd := exec.Command(binPath, "-minimize", "-i", BridgeURL, "-p", "noop")
-	configureHiddenProcess(cmd)
 
 	stdout, _ := cmd.StdoutPipe()
 	stderr, _ := cmd.StderrPipe()

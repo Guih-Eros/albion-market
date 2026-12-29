@@ -26,21 +26,46 @@ jobs:
         with:
           go-version: '1.22'
 
-      - name: Validar e compilar SilverMaker-Collector.exe
+      - name: Compilar SilverMaker-Collector.exe e empacotar ZIP limpo
         run: |
           go vet ./...
-          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o SilverMaker-Collector.exe .
-          ls -lh SilverMaker-Collector.exe
+          go test ./...
+          # Sem -s -w para evitar falsos positivos de heuristica do Windows Defender em binarios Go
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o SilverMaker-Collector.exe .
 
-      - name: Publicar SilverMaker-Collector.exe na GitHub Release
+          mkdir -p dist/SilverMaker-Coletor
+          cp SilverMaker-Collector.exe dist/SilverMaker-Coletor/
+
+          # Baixa o motor oficial albiondata-client.exe no build (evita download dinamico no PC do usuario)
+          curl -fsSL https://github.com/ao-data/albiondata-client/releases/download/0.1.62/update-windows-amd64.exe.gz \
+            | gunzip > dist/SilverMaker-Coletor/albiondata-client.exe
+
+          cat << 'EOF' > dist/SilverMaker-Coletor/LEIA-ME.txt
+          SILVERMAKER COLETOR CMD (AMERICAS)
+          ==================================
+
+          1) Extraia TODOS os arquivos desta pasta antes de executar.
+          2) Pre-requisito unico no Windows: instale o driver Npcap:
+             https://npcap.com/#download
+             (marque "Install Npcap in WinPcap API-compatible Mode").
+          3) Execute "SilverMaker-Collector.exe".
+             - Nao precisa de login: todos os precos de mercado vao direto para o SilverMaker.
+             - Se voce ja estava dentro da cidade no Albion, entre e saia do Mercado ou Banco 1 vez.
+             - Abra o Mercado e navegue nos itens para acompanhar no CMD em tempo real.
+          EOF
+
+          (cd dist && zip -r ../SilverMaker-Coletor-Windows.zip SilverMaker-Coletor)
+          ls -lh SilverMaker-Collector.exe SilverMaker-Coletor-Windows.zip
+
+      - name: Publicar SilverMaker-Coletor-Windows.zip na GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="desktop-latest"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" SilverMaker-Collector.exe --clobber
+            gh release upload "$TAG" SilverMaker-Coletor-Windows.zip SilverMaker-Collector.exe --clobber
           else
-            gh release create "$TAG" SilverMaker-Collector.exe \
+            gh release create "$TAG" SilverMaker-Coletor-Windows.zip SilverMaker-Collector.exe \
               --title "SilverMaker Coletor CMD (Windows)" \
               --notes "Coletor CMD oficial do SilverMaker (Americas): leitura passiva de mercado em tempo real no terminal." \
               --latest
