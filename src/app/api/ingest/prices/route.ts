@@ -186,10 +186,33 @@ export async function GET(req: NextRequest) {
   );
 }
 
+const COLLECTOR_HEADER = 'x-silvermaker-collector';
+const COLLECTOR_CLIENT_ID = 'silvermaker-collector-cmd';
+const COLLECTOR_RATE_WINDOW_MS = 60_000;
+const COLLECTOR_MAX_REQ_PER_MIN = 60;
+const collectorRateMap = new Map<string, { count: number; resetAt: number }>();
+
+function checkCollectorRateLimit(req: NextRequest): boolean {
+  const ip =
+    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    req.headers.get('x-real-ip')?.trim() ||
+    'unknown';
+  const now = Date.now();
+  const entry = collectorRateMap.get(ip);
+  if (!entry || now >= entry.resetAt) {
+    collectorRateMap.set(ip, { count: 1, resetAt: now + COLLECTOR_RATE_WINDOW_MS });
+    return true;
+  }
+  if (entry.count >= COLLECTOR_MAX_REQ_PER_MIN) return false;
+  entry.count += 1;
+  return true;
+}
+
 /**
  * `POST /api/ingest/prices`
- * Porta de entrada exclusiva do App Desktop SilverMaker (escopo estrito: apenas dados de mercado Americas).
- * Valida JWT, grava via RPC `upsert_market_prices`, invalida o cache SWR e dispara Broadcast Realtime.
+ * Porta de entrada exclusiva do Coletor SilverMaker (escopo estrito: apenas dados de mercado Americas).
+ * Aceita envio direto do Coletor CMD (sem login) ou sessões autenticadas via JWT, grava via RPC
+ * `upsert_market_prices`, invalida o cache SWR e dispara Broadcast Realtime.
  */
 export async function POST(req: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
@@ -203,17 +226,27 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const token = extractBearerToken(req);
-  if (!token) {
-    return NextResponse.json({ error: 'Token de autenticação ausente.' }, { status: 401 });
-  }
+  const isCollectorClient = req.headers.get(COLLECTOR_HEADER)?.trim() === COLLECTOR_CLIENT_ID;
+  if (isCollectorClient) {
+    if (!checkCollectorRateLimit(req)) {
+      return NextResponse.json(
+        { error: 'Limite de envios por minuto excedido. Aguarde alguns segundos.' },
+        { status: 429 }
+      );
+    }
+  } else {
+    const token = extractBearerToken(req);
+    if (!token) {
+      return NextResponse.json({ error: 'Token de autenticação ausente.' }, { status: 401 });
+    }
 
-  const authClient = createClient(supabaseUrl, supabaseAnonKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const { data: authData, error: authErr } = await authClient.auth.getUser(token);
-  if (authErr || !authData.user) {
-    return NextResponse.json({ error: 'Sessão inválida ou expirada.' }, { status: 401 });
+    const authClient = createClient(supabaseUrl, supabaseAnonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data: authData, error: authErr } = await authClient.auth.getUser(token);
+    if (authErr || !authData.user) {
+      return NextResponse.json({ error: 'Sessão inválida ou expirada.' }, { status: 401 });
+    }
   }
 
   let body: { server?: unknown; items?: unknown; source?: unknown };

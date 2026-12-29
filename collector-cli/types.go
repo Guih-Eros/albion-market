@@ -6,21 +6,15 @@ import (
 )
 
 const (
-	AppVersion  = "1.0.0"
-	DefaultAPI  = "https://silvermaker.com.br"
-	BridgeHost  = "127.0.0.1"
-	BridgePort  = 47821
-	BridgeURL   = "http://127.0.0.1:47821"
-	AODPWestAPI = "https://west.albion-online-data.com/api/v2/stats/prices"
+	AppVersion            = "1.1.0"
+	DefaultAPI            = "https://silvermaker.com.br"
+	CollectorClientHeader = "X-SilverMaker-Collector"
+	CollectorClientID     = "silvermaker-collector-cmd"
+	BridgeHost            = "127.0.0.1"
+	BridgePort            = 47821
+	BridgeURL             = "http://127.0.0.1:47821"
+	AODPWestAPI           = "https://west.albion-online-data.com/api/v2/stats/prices"
 )
-
-// Session guarda o token JWT do SilverMaker localmente para evitar novo login.
-type Session struct {
-	AccessToken  string `json:"access_token"`
-	RefreshToken string `json:"refresh_token"`
-	Email        string `json:"email"`
-	ExpiresAt    int64  `json:"expires_at"`
-}
 
 // CatalogItem representa os metadados basicos de um item do catalogo.
 type CatalogItem struct {

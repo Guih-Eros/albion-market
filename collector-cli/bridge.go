@@ -15,7 +15,6 @@ import (
 // imprime cada item capturado + comparacao com a API no CMD e envia ao SilverMaker.
 type MarketBridge struct {
 	apiBase   string
-	auth      *AuthManager
 	catalog   *CatalogStore
 	client    *http.Client
 	server    *http.Server
@@ -26,10 +25,9 @@ type MarketBridge struct {
 	stopCh    chan struct{}
 }
 
-func NewMarketBridge(apiBase string, auth *AuthManager, catalog *CatalogStore) *MarketBridge {
+func NewMarketBridge(apiBase string, catalog *CatalogStore) *MarketBridge {
 	return &MarketBridge{
 		apiBase: strings.TrimRight(apiBase, "/"),
-		auth:    auth,
 		catalog: catalog,
 		client:  &http.Client{Timeout: 15 * time.Second},
 		buffer:  make(map[string]SilverMakerPriceRow),
@@ -65,7 +63,7 @@ func (b *MarketBridge) Start() error {
 	}
 
 	go b.flushLoop()
-	fmt.Printf("[3/4] Ponte privada de mercado ativa em %s (escopo: somente ordens de mercado)\n", BridgeURL)
+	fmt.Printf("[2/3] Ponte privada de mercado ativa em %s (escopo: somente ordens de mercado)\n", BridgeURL)
 	return nil
 }
 
@@ -242,12 +240,6 @@ func (b *MarketBridge) flushNow() {
 	b.buffer = make(map[string]SilverMakerPriceRow)
 	b.mu.Unlock()
 
-	token := b.auth.GetToken()
-	if token == "" {
-		fmt.Printf("           [MODO LOCAL] %d item(ns) lidos no CMD (faca login para salvar no banco).\n", len(rows))
-		return
-	}
-
 	payload := map[string]any{
 		"server": "americas",
 		"source": "desktop_app",
@@ -260,7 +252,7 @@ func (b *MarketBridge) flushNow() {
 		return
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set(CollectorClientHeader, CollectorClientID)
 
 	resp, err := b.client.Do(req)
 	if err != nil {

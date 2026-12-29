@@ -30,7 +30,7 @@ func NewCatalogStore(apiBase string) *CatalogStore {
 
 // Load baixa o catalogo de itens e as cotacoes em cache no SilverMaker.
 func (c *CatalogStore) Load() {
-	fmt.Println("[2/4] Carregando catalogo de itens e precos da API SilverMaker...")
+	fmt.Println("[1/3] Carregando catalogo de itens e precos da API SilverMaker...")
 	resp, err := c.client.Get(c.apiBase + "/api/collector/catalog")
 	if err != nil {
 		fmt.Printf("      [AVISO] Nao foi possivel carregar catalogo agora: %v\n", err)

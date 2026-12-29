@@ -96,7 +96,7 @@ func ensureEngineBinary() (string, error) {
 	}
 
 	downloadURL := resolveDownloadURL()
-	fmt.Println("[4/4] Baixando motor passivo de leitura do Albion (apenas na 1a execucao)...")
+	fmt.Println("[3/3] Baixando motor passivo de leitura do Albion (apenas na 1a execucao)...")
 
 	client := &http.Client{Timeout: 120 * time.Second}
 	resp, err := client.Get(downloadURL)
@@ -167,7 +167,7 @@ func (e *PacketEngine) Start() error {
 	go streamEngineLogs(stdout)
 	go streamEngineLogs(stderr)
 
-	fmt.Println("[4/4] Motor passivo iniciado (100% privado -> somente 127.0.0.1:47821).")
+	fmt.Println("[3/3] Motor passivo iniciado (100% privado -> somente 127.0.0.1:47821).")
 	return nil
 }
 

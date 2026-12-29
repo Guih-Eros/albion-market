@@ -24,17 +24,14 @@ func main() {
 
 	fmt.Println("========================================================================")
 	fmt.Printf("  SILVERMAKER COLETOR CMD v%s  |  SERVIDOR: AMERICAS\n", AppVersion)
-	fmt.Println("  Escopo estrito: SOMENTE ordens de mercado (7 cidades + Black Market)")
+	fmt.Println("  Escopo estrito: SOMENTE ordens de mercado -> Banco SilverMaker (sem login)")
 	fmt.Println("========================================================================")
 	fmt.Println()
-
-	auth := NewAuthManager(apiBase)
-	auth.EnsureLogin(reader)
 
 	catalog := NewCatalogStore(apiBase)
 	catalog.Load()
 
-	bridge := NewMarketBridge(apiBase, auth, catalog)
+	bridge := NewMarketBridge(apiBase, catalog)
 	if err := bridge.Start(); err != nil {
 		fmt.Printf("[ERRO FATAL] Nao foi possivel abrir a porta local %d: %v\n", BridgePort, err)
 		fmt.Println("             Verifique se outro Coletor ou App SilverMaker ja esta aberto.")
