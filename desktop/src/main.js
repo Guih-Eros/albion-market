@@ -1,6 +1,7 @@
 const path = require('node:path');
 const { app, BrowserWindow, WebContentsView, desktopCapturer, ipcMain, session } = require('electron');
 const { createMarketBridge } = require('./marketBridge');
+const { createDesktopUpdater } = require('./updater');
 
 const SITE_ORIGIN = process.env.SILVERMAKER_URL || 'https://silvermaker.com.br';
 const START_URL = `${SITE_ORIGIN}/ofertas`;
@@ -10,6 +11,7 @@ let mainWindow = null;
 let siteView = null;
 let isAlwaysOnTop = false;
 let bridge = null;
+let updater = null;
 
 function broadcastStatus() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -17,6 +19,12 @@ function broadcastStatus() {
     alwaysOnTop: isAlwaysOnTop,
     bridge: bridge ? bridge.getStatus() : { running: false, totalSent: 0, port: 47821 },
   });
+}
+
+function broadcastUpdateState(nextState) {
+  if (siteView && !siteView.webContents.isDestroyed()) {
+    siteView.webContents.send('app:update-state-changed', nextState);
+  }
 }
 
 /** Lê o access_token JWT da sessão Supabase já logada pelo usuário na janela do SilverMaker. */
@@ -57,7 +65,7 @@ function createWindow() {
     height: 860,
     minWidth: 1140,
     minHeight: 680,
-    title: 'SilverMaker Desktop — Americas',
+    title: `SilverMaker Desktop v${app.getVersion()} — Americas`,
     backgroundColor: '#0B0F19',
     autoHideMenuBar: true,
     webPreferences: {
@@ -71,6 +79,7 @@ function createWindow() {
 
   siteView = new WebContentsView({
     webPreferences: {
+      preload: path.join(__dirname, 'sitePreload.js'),
       contextIsolation: true,
       nodeIntegration: false,
     },
@@ -78,6 +87,9 @@ function createWindow() {
   mainWindow.contentView.addChildView(siteView);
   layoutSiteView();
   siteView.webContents.loadURL(START_URL);
+  siteView.webContents.on('did-finish-load', () => {
+    if (updater) broadcastUpdateState(updater.getState());
+  });
 
   mainWindow.on('resize', layoutSiteView);
   mainWindow.on('closed', () => {
@@ -85,12 +97,16 @@ function createWindow() {
     siteView = null;
   });
 
-  // Permite captura da janela do Albion direto pelo botão "Rastreio" dentro do App Desktop
+  // Prioriza a janela do Albion Online (e evita capturar a própria janela do SilverMaker)
   session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
     try {
       const sources = await desktopCapturer.getSources({ types: ['window', 'screen'] });
       const albion = sources.find((s) => s.name.toLowerCase().includes('albion'));
-      callback({ video: albion || sources[0] });
+      const nonSelf = sources.find(
+        (s) => !s.name.toLowerCase().includes('silvermaker') && s.id.startsWith('window:')
+      );
+      const screen = sources.find((s) => s.id.startsWith('screen:'));
+      callback({ video: albion || nonSelf || screen || sources[0] });
     } catch {
       callback({});
     }
@@ -104,6 +120,13 @@ app.whenReady().then(() => {
     onStatusChange: broadcastStatus,
   });
   bridge.start();
+
+  updater = createDesktopUpdater({
+    app,
+    onStateChange: broadcastUpdateState,
+  });
+  void updater.checkForUpdates();
+  setInterval(() => { void updater.checkForUpdates(); }, 10 * 60 * 1000);
 
   ipcMain.handle('desktop:toggle-top', () => {
     if (!mainWindow) return false;
@@ -129,6 +152,10 @@ app.whenReady().then(() => {
     alwaysOnTop: isAlwaysOnTop,
     bridge: bridge ? bridge.getStatus() : { running: false, totalSent: 0, port: 47821 },
   }));
+
+  ipcMain.handle('app:update-state', () => (updater ? updater.getState() : null));
+  ipcMain.handle('app:check-update', () => (updater ? updater.checkForUpdates() : null));
+  ipcMain.handle('app:install-update', () => (updater ? updater.installUpdate() : { ok: false }));
 
   createWindow();
 });

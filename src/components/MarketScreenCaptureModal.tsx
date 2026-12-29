@@ -195,6 +195,23 @@ export function MarketScreenCaptureModal({
     return true;
   }, [city, mode, onPricesIngested]);
 
+  const ensureWorkerReady = useCallback(async () => {
+    if (workerRef.current && workerRef.current.lang === lang) {
+      return workerRef.current.instance;
+    }
+    terminateWorker();
+    setStatusMsg(`Preparando motor OCR (${lang.toUpperCase()})... na 1ª vez pode levar alguns segundos.`);
+    const { createWorker } = await import('tesseract.js');
+    const instance = await createWorker(lang);
+    workerRef.current = { lang, instance };
+    return instance;
+  }, [lang, terminateWorker]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    void ensureWorkerReady().catch(() => undefined);
+  }, [isOpen, ensureWorkerReady]);
+
   const scanCurrentFrame = useCallback(async () => {
     if (!videoRef.current || !isSharing || busyRef.current) return;
     if (!activeTarget) {
@@ -206,13 +223,13 @@ export function MarketScreenCaptureModal({
 
     try {
       const dataUrl = captureCroppedCanvasDataUrl(videoRef.current, crop);
-      if (!dataUrl) return;
-      if (!workerRef.current || workerRef.current.lang !== lang) {
-        terminateWorker();
-        const { createWorker } = await import('tesseract.js');
-        workerRef.current = { lang, instance: await createWorker(lang) };
+      if (!dataUrl) {
+        setStatusMsg('Aguardando vídeo da janela do Albion (verifique se o jogo não está minimizado).');
+        return;
       }
-      const result = await workerRef.current.instance.recognize(dataUrl);
+      const worker = await ensureWorkerReady();
+      setStatusMsg(`Lendo "${sanitizeAlbionItemName(activeTarget.name_pt)}" na tela...`);
+      const result = await worker.recognize(dataUrl);
       const rawText = result.data.text ?? '';
       setLastRawSnippet(rawText.slice(0, 320));
 
@@ -232,11 +249,11 @@ export function MarketScreenCaptureModal({
       busyRef.current = false;
       setIsScanning(false);
     }
-  }, [isSharing, activeTarget, crop, lang, autoSend, handleSend, terminateWorker]);
+  }, [isSharing, activeTarget, crop, ensureWorkerReady, autoSend, handleSend]);
 
   useEffect(() => {
     if (!autoScan || !isSharing || !activeTarget) return;
-    const id = window.setInterval(() => { void scanCurrentFrame(); }, 4000);
+    const id = window.setInterval(() => { void scanCurrentFrame(); }, 2500);
     return () => window.clearInterval(id);
   }, [autoScan, isSharing, activeTarget, scanCurrentFrame]);
 

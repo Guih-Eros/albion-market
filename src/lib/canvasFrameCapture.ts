@@ -12,9 +12,12 @@ export const DEFAULT_MARKET_CROP: CropBoxPercent = {
   right: 78,
 };
 
+const MAX_OCR_WIDTH = 960;
+
 /**
- * Recorta a região selecionada do `<video>` compartilhado, amplia 1.5x e aplica
- * escala de cinza + aumento de contraste para melhorar a precisão do OCR no mercado do Albion.
+ * Recorta a região selecionada do `<video>` compartilhado, limita a largura em 960px
+ * (para OCR rápido em ~0,5s) e aplica escala de cinza + contraste suave preservando
+ * texto escuro sobre o fundo pergaminho claro do Mercado do Albion Online.
  */
 export function captureCroppedCanvasDataUrl(
   video: HTMLVideoElement,
@@ -29,10 +32,10 @@ export function captureCroppedCanvasDataUrl(
   const sw = Math.max(40, Math.round(((crop.right - crop.left) / 100) * vw));
   const sh = Math.max(40, Math.round(((crop.bottom - crop.top) / 100) * vh));
 
-  const scale = 1.5;
+  const scale = sw > MAX_OCR_WIDTH ? MAX_OCR_WIDTH / sw : Math.min(1.35, MAX_OCR_WIDTH / sw);
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(sw * scale);
-  canvas.height = Math.round(sh * scale);
+  canvas.width = Math.max(60, Math.round(sw * scale));
+  canvas.height = Math.max(60, Math.round(sh * scale));
 
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return null;
@@ -40,19 +43,17 @@ export function captureCroppedCanvasDataUrl(
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
 
-  // Converte para escala de cinza com contraste reforçado para texto claro em fundo escuro
+  // Escala de cinza com contraste limpo (sem inverter, mantendo texto escuro em fundo claro)
   const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const d = imgData.data;
   for (let i = 0; i < d.length; i += 4) {
     const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-    const boosted = Math.max(0, Math.min(255, (gray - 105) * 1.9 + 128));
-    // Inverte para texto escuro em fundo claro (melhor para Tesseract)
-    const inv = 255 - boosted;
-    d[i] = inv;
-    d[i + 1] = inv;
-    d[i + 2] = inv;
+    const boosted = Math.max(0, Math.min(255, (gray - 128) * 1.45 + 135));
+    d[i] = boosted;
+    d[i + 1] = boosted;
+    d[i + 2] = boosted;
   }
   ctx.putImageData(imgData, 0, 0);
 
-  return canvas.toDataURL('image/png');
+  return canvas.toDataURL('image/jpeg', 0.9);
 }

@@ -132,7 +132,9 @@ export function verifyTargetItemInOcr(
   let qualityMismatch = false;
 
   for (let i = 0; i < lines.length; i++) {
-    const combined = i + 1 < lines.length ? `${lines[i]} ${lines[i + 1]}` : lines[i];
+    const next1 = i + 1 < lines.length ? lines[i + 1] : '';
+    const next2 = i + 2 < lines.length ? lines[i + 2] : '';
+    const combined = next1 ? `${lines[i]} ${next1}` : lines[i];
     const alphaSingle = normalizeAlpha(lines[i]);
     const alphaCombined = normalizeAlpha(combined);
 
@@ -144,7 +146,10 @@ export function verifyTargetItemInOcr(
     const mismatch = detectedQ !== null && detectedQ !== target.quality;
     if (mismatch) score = Math.max(0, score - 25);
 
-    const linePrice = extractSilverPrice(lines[i]) ?? extractSilverPrice(combined);
+    const linePrice =
+      extractSilverPrice(lines[i]) ??
+      extractSilverPrice(combined) ??
+      (next2 ? extractSilverPrice(next2) : null);
 
     if (score > bestConfidence || (score === bestConfidence && bestPrice === null && linePrice !== null)) {
       bestConfidence = score;

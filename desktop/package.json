@@ -1,6 +1,6 @@
 {
   "name": "silvermaker-desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "SilverMaker Desktop — App Windows com Overlay Sempre no Topo e Coletor Privado de Mercado (Albion Online Americas)",
   "main": "src/main.js",
   "scripts": {

@@ -32,17 +32,26 @@ jobs:
       - name: Compilar executavel Windows (.exe)
         run: npm run build:win
 
-      - name: Publicar SilverMaker-Windows.exe na GitHub Release
+      - name: Gerar manifesto latest.json e publicar na GitHub Release
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $exe = "dist/SilverMaker-Windows.exe"
           if (-not (Test-Path $exe)) { throw "Executavel nao encontrado em $exe" }
+
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          $manifest = @{
+            version = $pkg.version
+            downloadUrl = "https://github.com/Guih-Eros/albion-market/releases/latest/download/SilverMaker-Windows.exe"
+            publishedAt = (Get-Date).ToUniversalTime().ToString("o")
+          } | ConvertTo-Json
+          $manifest | Set-Content -Path "dist/latest.json" -Encoding UTF8
+
           $tag = "desktop-latest"
           $exists = gh release view $tag 2>$null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag $exe --clobber
+            gh release upload $tag $exe dist/latest.json --clobber
           } else {
-            gh release create $tag $exe --title "SilverMaker Desktop (Windows)" --notes "Aplicativo Desktop oficial do SilverMaker (Americas): Sempre no Topo, Rastreio automático do Albion e Coletor Privado de Mercado." --latest
+            gh release create $tag $exe dist/latest.json --title "SilverMaker Desktop (Windows)" --notes "Aplicativo Desktop oficial do SilverMaker (Americas): Sempre no Topo, Rastreio do Albion, Coletor Privado e Atualização automática." --latest
           }
