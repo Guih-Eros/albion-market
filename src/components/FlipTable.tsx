@@ -73,13 +73,14 @@ function compareRows(a: FlipOpportunity, b: FlipOpportunity, key: FlipColumnId):
   return a.profit - b.profit || a.profit_margin - b.profit_margin;
 }
 function renderCell(col: FlipColumnId, opp: FlipOpportunity, showBuyCityTag: boolean): ReactNode {
-  if (col === 'item') return <td key={col} className="px-5 py-3 text-left"><CopyItemButton itemName={opp.name_pt} itemId={opp.item_id} tier={opp.tier} enchantment={opp.enchantment} quality={opp.quality} /></td>;
+  const divCls = 'border-r border-[#1F2937] last:border-r-0';
+  if (col === 'item') return <td key={col} className={`${divCls} px-5 py-3 text-left`}><CopyItemButton itemName={opp.name_pt} itemId={opp.item_id} tier={opp.tier} enchantment={opp.enchantment} quality={opp.quality} /></td>;
   if (col === 'buy' || col === 'sell') {
     const isBuy = col === 'buy';
     const dateIso = isBuy ? opp.buy_price_date : opp.sell_price_date;
     const age = getQuoteAgeStyle(dateIso);
     return (
-      <td key={col} className="px-4 py-3 text-center tabular-nums">
+      <td key={col} className={`${divCls} px-4 py-3 text-center tabular-nums`}>
         <div className="font-mono text-base font-semibold text-[#F8FAFC] tabular-nums">{formatSilver(isBuy ? opp.buy_price : opp.sell_price)}</div>
         {isBuy && showBuyCityTag && (
           <div className="mt-0.5">
@@ -95,8 +96,8 @@ function renderCell(col: FlipColumnId, opp: FlipOpportunity, showBuyCityTag: boo
       </td>
     );
   }
-  if (col === 'margin') return <td key={col} className="px-4 py-3 text-center tabular-nums"><span className="inline-block rounded border border-[#10B981]/30 bg-[#10B981]/10 px-2.5 py-1 font-mono text-base font-semibold text-[#10B981] tabular-nums">{formatMarginPercent(opp.profit_margin)}</span></td>;
-  return <td key={col} className="px-4 py-3 text-center font-mono text-base font-semibold text-[#10B981] tabular-nums">{formatProfitSilver(opp.profit)}</td>;
+  if (col === 'margin') return <td key={col} className={`${divCls} px-4 py-3 text-center tabular-nums`}><span className="inline-block rounded border border-[#10B981]/30 bg-[#10B981]/10 px-2.5 py-1 font-mono text-base font-semibold text-[#10B981] tabular-nums">{formatMarginPercent(opp.profit_margin)}</span></td>;
+  return <td key={col} className={`${divCls} px-4 py-3 text-center font-mono text-base font-semibold text-[#10B981] tabular-nums`}>{formatProfitSilver(opp.profit)}</td>;
 }
 
 export function FlipTable({ opportunities, originCity, totalRouteCount, totalHiddenCount, activeItemCount, isLoading, resetToken, isPremium, isOwnerUser = false, isAuthenticated, onOpenItemManager, onOpenAuth, onOpenPricing }: FlipTableProps) {
@@ -184,7 +185,7 @@ export function FlipTable({ opportunities, originCity, totalRouteCount, totalHid
                 const isActive = sortKey === col;
                 const isOver = overCol === col && dragCol !== col;
                 return (
-                  <th key={col} draggable onDragStart={() => setDragCol(col)} onDragOver={(e: DragEvent<HTMLTableCellElement>) => e.preventDefault()} onDragEnter={() => setOverCol(col)} onDragEnd={() => { setDragCol(null); setOverCol(null); }} onDrop={() => handleDrop(col)} className={`select-none cursor-grab px-4 py-3 transition-colors active:cursor-grabbing ${col === 'item' ? 'px-5 text-left' : 'text-center'} ${isOver ? 'bg-[#1E293B] ring-1 ring-inset ring-[#F59E0B]/60' : 'hover:bg-[#1E293B]/60'}`}>
+                  <th key={col} draggable onDragStart={() => setDragCol(col)} onDragOver={(e: DragEvent<HTMLTableCellElement>) => e.preventDefault()} onDragEnter={() => setOverCol(col)} onDragEnd={() => { setDragCol(null); setOverCol(null); }} onDrop={() => handleDrop(col)} className={`select-none cursor-grab border-r border-[#1F2937] last:border-r-0 px-4 py-3 transition-colors active:cursor-grabbing ${col === 'item' ? 'px-5 text-left' : 'text-center'} ${isOver ? 'bg-[#1E293B] ring-1 ring-inset ring-[#F59E0B]/60' : 'hover:bg-[#1E293B]/60'}`}>
                     <button type="button" onClick={() => handleSort(col)} className={`inline-flex items-center gap-1.5 font-semibold uppercase tracking-wider focus:outline-none ${isActive ? 'text-[#F8FAFC]' : 'text-[#94A3B8] hover:text-[#F8FAFC]'}`}>
                       <span>{COLUMN_LABELS[col]}</span><span className={isActive ? 'text-[#F59E0B]' : 'text-[#94A3B8]/50'}>{isActive ? (sortDir === 'desc' ? '↓' : '↑') : '↕'}</span>
                     </button>

@@ -21,6 +21,10 @@ export const ALL_SELL_CITIES = [...REAL_CITIES, 'Black Market'] as const;
 
 export const BEST_CITY_ORIGIN = 'BEST_CITY' as const;
 
+/** Canal privado de Broadcast do Supabase Realtime para atualizações do App Desktop. */
+export const REALTIME_MARKET_CHANNEL = 'silvermaker:market-live' as const;
+export const REALTIME_PRICES_EVENT = 'prices_updated' as const;
+
 export type RealCity = (typeof REAL_CITIES)[number];
 export type BuyCityOption = RealCity | typeof BEST_CITY_ORIGIN;
 export type SellCity = (typeof ALL_SELL_CITIES)[number];

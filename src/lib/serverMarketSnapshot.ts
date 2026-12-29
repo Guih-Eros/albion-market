@@ -102,3 +102,8 @@ export function memoizeInSnapshot<T>(snapshot: ServerMarketCache, key: string, c
   snapshot.results.set(key, value);
   return value;
 }
+
+/** Invalida o snapshot em memória após ingestão de preços em tempo real via App Desktop. */
+export function invalidateServerMarketSnapshot(): void {
+  cachedSnapshot = null;
+}

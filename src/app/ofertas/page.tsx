@@ -5,9 +5,11 @@ import { createPortal } from 'react-dom';
 import { FlipFilterBar } from '@/components/FlipFilterBar';
 import { FlipTable } from '@/components/FlipTable';
 import { ItemManagerModal } from '@/components/ItemManagerModal';
+import { MarketScreenCaptureModal } from '@/components/MarketScreenCaptureModal';
 import { OverlayLauncher } from '@/components/OverlayLauncher';
 import { HEADER_TOOLS_ID, SM_EVENTS, emitOpenAuth, emitOpenPricing } from '@/components/SiteHeader';
 import { useAuthAndMaintenance } from '@/hooks/useAuthAndMaintenance';
+import { useRealtimeMarket } from '@/hooks/useRealtimeMarket';
 import { DEFAULT_FLIP_FILTERS } from '@/lib/flipCalculator';
 import { formatMarginPercent, formatRelativeTime, formatSilver } from '@/lib/formatters';
 import { fetchSecureOpportunities, type SecureOpportunitiesPayload } from '@/lib/marketApi';
@@ -28,6 +30,9 @@ export default function OfertasPage() {
   const [serverPayload, setServerPayload] = useState<SecureOpportunitiesPayload | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isManagerOpen, setIsManagerOpen] = useState<boolean>(false);
+  const [isCaptureOpen, setIsCaptureOpen] = useState<boolean>(false);
+  const [isTrackingActive, setIsTrackingActive] = useState<boolean>(false);
+  const [captureStartSignal, setCaptureStartSignal] = useState<number>(0);
 
   const hasFetchedOnce = useRef(false);
   const effectiveFilters = useMemo(() => resolveEffectiveFilters(filters, hasFullAccessUser), [filters, hasFullAccessUser]);
@@ -37,6 +42,17 @@ export default function OfertasPage() {
     try { setServerPayload(await fetchSecureOpportunities(effectiveFilters, { forceRefresh })); }
     finally { setIsLoading(false); }
   }, [effectiveFilters]);
+
+  const handleRealtimeUpdate = useCallback(() => {
+    void fetchSecureOpportunities(effectiveFilters, { forceRefresh: false })
+      .then((next) => setServerPayload(next))
+      .catch(() => undefined);
+  }, [effectiveFilters]);
+
+  const { isLiveConnected } = useRealtimeMarket({
+    enabled: hasFullAccessUser,
+    onPricesUpdated: handleRealtimeUpdate,
+  });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -71,20 +87,43 @@ export default function OfertasPage() {
     if (canManageCatalog) setIsManagerOpen(true);
   }, [canManageCatalog]);
 
+  const handleOpenTracking = useCallback(() => {
+    setIsCaptureOpen(true);
+    if (!isTrackingActive) setCaptureStartSignal((n) => n + 1);
+  }, [isTrackingActive]);
+
   const overlayButton = (
-    <OverlayLauncher
-      filters={effectiveFilters}
-      opportunities={visibleOpportunities}
-      totalRouteCount={totalRouteCount}
-      totalHiddenCount={totalHiddenCount}
-      isLoading={isLoading}
-      isPremium={hasFullAccessUser}
-      isOwnerUser={isOwnerUser}
-      onChangeFilters={handleFilterChange}
-      onResetFilters={() => setFilters(DEFAULT_FLIP_FILTERS)}
-      onRefresh={() => void reloadOpportunities(true)}
-      onOpenPricing={handleOpenPricing}
-    />
+    <div className="flex items-center gap-2">
+      {hasFullAccessUser && (
+        <button
+          id="btn-open-screen-capture"
+          type="button"
+          onClick={handleOpenTracking}
+          title="Iniciar rastreio da janela do Albion Online para atualizar preços em tempo real"
+          className={`inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-semibold transition-colors ${
+            isTrackingActive
+              ? 'border-[#10B981]/60 bg-[#10B981]/15 text-[#10B981] hover:bg-[#10B981]/25'
+              : 'border-[#F59E0B]/45 bg-[#F59E0B]/10 text-[#F59E0B] hover:bg-[#F59E0B]/20'
+          }`}
+        >
+          <span className={`h-2 w-2 rounded-full ${isTrackingActive ? 'bg-[#10B981]' : 'bg-[#F59E0B]'}`} />
+          <span>{isTrackingActive ? 'Rastreio: ON' : 'Rastreio'}</span>
+        </button>
+      )}
+      <OverlayLauncher
+        filters={effectiveFilters}
+        opportunities={visibleOpportunities}
+        totalRouteCount={totalRouteCount}
+        totalHiddenCount={totalHiddenCount}
+        isLoading={isLoading}
+        isPremium={hasFullAccessUser}
+        isOwnerUser={isOwnerUser}
+        onChangeFilters={handleFilterChange}
+        onResetFilters={() => setFilters(DEFAULT_FLIP_FILTERS)}
+        onRefresh={() => void reloadOpportunities(true)}
+        onOpenPricing={handleOpenPricing}
+      />
+    </div>
   );
 
   return (
@@ -114,9 +153,17 @@ export default function OfertasPage() {
           <p className="mt-1 text-[11px] text-[#94A3B8]">{formatBuyCityLabel(effectiveFilters.buyCity)} → {effectiveFilters.sellCity}</p>
         </article>
         <article className="sm-surface-card px-5 py-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">Melhor Margem Visível</span>
-            <span className="font-mono text-[11px] text-[#94A3B8]">{serverPayload ? formatRelativeTime(serverPayload.fetchedAtIso) : ''}</span>
+            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#94A3B8]">
+              {isLiveConnected && (
+                <span title="Conectado ao canal em tempo real do App SilverMaker" className="inline-flex items-center gap-1 rounded border border-[#10B981]/35 bg-[#10B981]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#10B981]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
+                  Ao vivo
+                </span>
+              )}
+              <span>{serverPayload ? formatRelativeTime(serverPayload.fetchedAtIso) : ''}</span>
+            </span>
           </div>
           <p className="mt-1.5 font-mono text-2xl font-semibold text-[#10B981] tabular-nums">{topMargin !== null ? formatMarginPercent(topMargin) : '—'}</p>
           <p className="mt-1 text-[11px] text-[#94A3B8]">{isOwnerUser ? 'Acesso Dono irrestrito ativo' : hasFullAccessUser ? 'Acesso completo a todas as margens' : 'Gratuito: 5 itens na faixa 30%–50%'}</p>
@@ -127,6 +174,16 @@ export default function OfertasPage() {
       <FlipTable opportunities={visibleOpportunities} originCity={effectiveFilters.buyCity} totalRouteCount={totalRouteCount} totalHiddenCount={totalHiddenCount} activeItemCount={activeCount} isLoading={isLoading} resetToken={filterResetToken} isPremium={hasFullAccessUser} isOwnerUser={canManageCatalog} isAuthenticated={Boolean(user)} onOpenItemManager={openManager} onOpenAuth={emitOpenAuth} onOpenPricing={handleOpenPricing} />
 
       {canManageCatalog && <ItemManagerModal isOpen={isManagerOpen && canManageCatalog} canManage={canManageCatalog} onClose={() => { setIsManagerOpen(false); void reloadOpportunities(true); }} />}
+      {hasFullAccessUser && (
+        <MarketScreenCaptureModal
+          isOpen={isCaptureOpen}
+          startSignal={captureStartSignal}
+          defaultCity={effectiveFilters.sellCity}
+          onClose={() => setIsCaptureOpen(false)}
+          onTrackingChange={setIsTrackingActive}
+          onPricesIngested={() => void reloadOpportunities(true)}
+        />
+      )}
     </div>
   );
 }
