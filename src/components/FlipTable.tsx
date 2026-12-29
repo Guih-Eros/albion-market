@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useSyncExternalStore, type DragEvent, type ReactNode } from 'react';
+import { memo, useMemo, useState, useSyncExternalStore, type DragEvent, type ReactNode } from 'react';
 import { CopyItemButton } from '@/components/CopyItemButton';
 import { TablePagination } from '@/components/TablePagination';
 import {
@@ -78,7 +78,7 @@ function renderCell(col: FlipColumnId, opp: FlipOpportunity, showBuyCityTag: boo
   if (col === 'buy' || col === 'sell') {
     const isBuy = col === 'buy';
     const dateIso = isBuy ? opp.buy_price_date : opp.sell_price_date;
-    const age = getQuoteAgeStyle(dateIso);
+    const age = getQuoteAgeStyle(isBuy ? opp.buy_alert_level : opp.sell_alert_level);
     return (
       <td key={col} className={`${divCls} px-4 py-3 text-center tabular-nums`}>
         <div className="font-mono text-base font-semibold text-[#F8FAFC] tabular-nums">{formatSilver(isBuy ? opp.buy_price : opp.sell_price)}</div>
@@ -100,7 +100,7 @@ function renderCell(col: FlipColumnId, opp: FlipOpportunity, showBuyCityTag: boo
   return <td key={col} className={`${divCls} px-4 py-3 text-center font-mono text-base font-semibold text-[#10B981] tabular-nums`}>{formatProfitSilver(opp.profit)}</td>;
 }
 
-export function FlipTable({ opportunities, originCity, totalRouteCount, totalHiddenCount, activeItemCount, isLoading, resetToken, isPremium, isOwnerUser = false, isAuthenticated, onOpenItemManager, onOpenAuth, onOpenPricing }: FlipTableProps) {
+export const FlipTable = memo(function FlipTable({ opportunities, originCity, totalRouteCount, totalHiddenCount, activeItemCount, isLoading, resetToken, isPremium, isOwnerUser = false, isAuthenticated, onOpenItemManager, onOpenAuth, onOpenPricing }: FlipTableProps) {
   const columnsRaw = useSyncExternalStore(subscribeColumns, getColumnsSnapshot, () => DEFAULT_COLUMNS_JSON);
   const columnOrder = useMemo(() => parseColumns(columnsRaw), [columnsRaw]);
   const [sortKey, setSortKey] = useState<FlipColumnId>('margin');
@@ -214,4 +214,4 @@ export function FlipTable({ opportunities, originCity, totalRouteCount, totalHid
       )}
     </section>
   );
-}
+});

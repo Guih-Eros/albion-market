@@ -1,14 +1,16 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useState } from 'react';
-import { AuthModal } from '@/components/AuthModal';
-import { CheckoutModal } from '@/components/CheckoutModal';
 import { Header } from '@/components/Header';
-import { PricingModal } from '@/components/PricingModal';
-import { StaffPanelModal } from '@/components/StaffPanelModal';
 import { useAuthAndMaintenance } from '@/hooks/useAuthAndMaintenance';
 import type { AuthModalTab } from '@/types/auth';
 import type { BillingPlanId } from '@/types/billing';
+
+const AuthModal = dynamic(() => import('@/components/AuthModal').then((m) => m.AuthModal), { ssr: false });
+const CheckoutModal = dynamic(() => import('@/components/CheckoutModal').then((m) => m.CheckoutModal), { ssr: false });
+const PricingModal = dynamic(() => import('@/components/PricingModal').then((m) => m.PricingModal), { ssr: false });
+const StaffPanelModal = dynamic(() => import('@/components/StaffPanelModal').then((m) => m.StaffPanelModal), { ssr: false });
 
 /** Eventos globais para páginas internas abrirem modais do cabeçalho sem duplicá-los. */
 export const SM_EVENTS = {
@@ -104,10 +106,10 @@ export function SiteHeader() {
         onOpenStaffPanel={() => setIsStaffOpen(true)}
         onSignOut={() => void signOut()}
       />
-      {isStaffUser && <StaffPanelModal isOpen={isStaffOpen} role={role} userDisplayName={userDisplayName} maintenanceMode={maintenanceMode} maintenanceMessage={maintenanceMessage} onToggleMaintenance={toggleMaintenanceMode} onClose={() => setIsStaffOpen(false)} />}
-      {!isOwnerUser && <PricingModal isOpen={isPricingOpen} isAuthenticated={Boolean(user)} isPremium={hasFullAccessUser} initialPlanId={selectedPlanId} onClose={() => setIsPricingOpen(false)} onSelectPlan={handleSelectPlan} />}
-      {!isOwnerUser && <CheckoutModal isOpen={isCheckoutOpen} planId={selectedPlanId} onBackToPricing={() => { setIsCheckoutOpen(false); setIsPricingOpen(true); }} onClose={() => setIsCheckoutOpen(false)} onPaymentApproved={() => refreshAll()} />}
-      <AuthModal isOpen={authModal.open} initialTab={authModal.tab} onSignIn={signInWithLoginOrEmail} onClose={() => { setPendingPlan(null); setAuthModal((p) => ({ ...p, open: false })); }} onSuccess={handleAuthSuccess} />
+      {isStaffUser && isStaffOpen && <StaffPanelModal isOpen={isStaffOpen} role={role} userDisplayName={userDisplayName} maintenanceMode={maintenanceMode} maintenanceMessage={maintenanceMessage} onToggleMaintenance={toggleMaintenanceMode} onClose={() => setIsStaffOpen(false)} />}
+      {!isOwnerUser && isPricingOpen && <PricingModal isOpen={isPricingOpen} isAuthenticated={Boolean(user)} isPremium={hasFullAccessUser} initialPlanId={selectedPlanId} onClose={() => setIsPricingOpen(false)} onSelectPlan={handleSelectPlan} />}
+      {!isOwnerUser && isCheckoutOpen && <CheckoutModal isOpen={isCheckoutOpen} planId={selectedPlanId} onBackToPricing={() => { setIsCheckoutOpen(false); setIsPricingOpen(true); }} onClose={() => setIsCheckoutOpen(false)} onPaymentApproved={() => refreshAll()} />}
+      {authModal.open && <AuthModal isOpen={authModal.open} initialTab={authModal.tab} onSignIn={signInWithLoginOrEmail} onClose={() => { setPendingPlan(null); setAuthModal((p) => ({ ...p, open: false })); }} onSuccess={handleAuthSuccess} />}
     </>
   );
 }

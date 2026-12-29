@@ -1,11 +1,10 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { FlipFilterBar } from '@/components/FlipFilterBar';
 import { FlipTable } from '@/components/FlipTable';
-import { ItemManagerModal } from '@/components/ItemManagerModal';
-import { MarketScreenCaptureModal } from '@/components/MarketScreenCaptureModal';
 import { OverlayLauncher } from '@/components/OverlayLauncher';
 import { HEADER_TOOLS_ID, SM_EVENTS, emitOpenAuth, emitOpenPricing } from '@/components/SiteHeader';
 import { useAuthAndMaintenance } from '@/hooks/useAuthAndMaintenance';
@@ -16,6 +15,9 @@ import { fetchSecureOpportunities, type SecureOpportunitiesPayload } from '@/lib
 import { enforcePlanAccess, resolveEffectiveFilters } from '@/lib/planAccess';
 import { isOwner } from '@/types/auth';
 import { formatBuyCityLabel, type FlipFilterState } from '@/types/market';
+
+const ItemManagerModal = dynamic(() => import('@/components/ItemManagerModal').then((m) => m.ItemManagerModal), { ssr: false });
+const MarketScreenCaptureModal = dynamic(() => import('@/components/MarketScreenCaptureModal').then((m) => m.MarketScreenCaptureModal), { ssr: false });
 
 const subscribeToolsTarget = (cb: () => void) => { const id = requestAnimationFrame(cb); return () => cancelAnimationFrame(id); };
 const getToolsTarget = () => document.getElementById(HEADER_TOOLS_ID);
@@ -31,6 +33,7 @@ export default function OfertasPage() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isManagerOpen, setIsManagerOpen] = useState<boolean>(false);
   const [isCaptureOpen, setIsCaptureOpen] = useState<boolean>(false);
+  const [hasMountedCapture, setHasMountedCapture] = useState<boolean>(false);
   const [isTrackingActive, setIsTrackingActive] = useState<boolean>(false);
   const [captureStartSignal, setCaptureStartSignal] = useState<number>(0);
 
@@ -88,6 +91,7 @@ export default function OfertasPage() {
   }, [canManageCatalog]);
 
   const handleOpenTracking = useCallback(() => {
+    setHasMountedCapture(true);
     setIsCaptureOpen(true);
     if (!isTrackingActive) setCaptureStartSignal((n) => n + 1);
   }, [isTrackingActive]);
@@ -173,8 +177,8 @@ export default function OfertasPage() {
       <FlipFilterBar filters={effectiveFilters} isLoading={isLoading} isPro={hasFullAccessUser} overlaySlot={overlayButton} onChange={handleFilterChange} onReset={() => setFilters(DEFAULT_FLIP_FILTERS)} onRefresh={() => void reloadOpportunities(true)} onOpenPricing={handleOpenPricing} />
       <FlipTable opportunities={visibleOpportunities} originCity={effectiveFilters.buyCity} totalRouteCount={totalRouteCount} totalHiddenCount={totalHiddenCount} activeItemCount={activeCount} isLoading={isLoading} resetToken={filterResetToken} isPremium={hasFullAccessUser} isOwnerUser={canManageCatalog} isAuthenticated={Boolean(user)} onOpenItemManager={openManager} onOpenAuth={emitOpenAuth} onOpenPricing={handleOpenPricing} />
 
-      {canManageCatalog && <ItemManagerModal isOpen={isManagerOpen && canManageCatalog} canManage={canManageCatalog} onClose={() => { setIsManagerOpen(false); void reloadOpportunities(true); }} />}
-      {hasFullAccessUser && (
+      {canManageCatalog && isManagerOpen && <ItemManagerModal isOpen={isManagerOpen} canManage={canManageCatalog} onClose={() => { setIsManagerOpen(false); void reloadOpportunities(true); }} />}
+      {hasFullAccessUser && hasMountedCapture && (
         <MarketScreenCaptureModal
           isOpen={isCaptureOpen}
           startSignal={captureStartSignal}

@@ -15,6 +15,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="pt-BR" className="dark">
+      <head>
+        <link rel="preconnect" href="https://render.albiononline.com" crossOrigin="anonymous" />
+        <link rel="dns-prefetch" href="https://render.albiononline.com" />
+      </head>
       <body className="min-h-screen min-w-[1120px] bg-[#0B0F19] text-[#F8FAFC] antialiased">
         <MaintenanceGate>
           <SiteHeader />

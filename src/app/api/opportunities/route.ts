@@ -77,6 +77,16 @@ async function resolveServerFullAccess(req: NextRequest, supabaseUrl: string, su
   return hasFullAccess(normalizeSupabaseProfile(row, authData.user, rpcOwner));
 }
 
+let cachedAnonServerClient: SupabaseClient<PublicDatabase> | null = null;
+function getAnonServerClient(url: string, anonKey: string): SupabaseClient<PublicDatabase> {
+  if (!cachedAnonServerClient) {
+    cachedAnonServerClient = createClient<PublicDatabase>(url, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+  return cachedAnonServerClient;
+}
+
 /** `POST /api/opportunities` — calcula flips no servidor e aplica `enforcePlanAccess` antes da rede. */
 export async function POST(req: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
@@ -94,9 +104,7 @@ export async function POST(req: NextRequest) {
   try { body = (await req.json()) as Record<string, unknown>; } catch { /* filtros padrão */ }
 
   try {
-    const serverClient = createClient<PublicDatabase>(supabaseUrl, supabaseAnonKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
+    const serverClient = getAnonServerClient(supabaseUrl, supabaseAnonKey);
     const [serverHasFullAccess, snapshot] = await Promise.all([
       resolveServerFullAccess(req, supabaseUrl, supabaseAnonKey),
       getServerMarketSnapshot(serverClient, Boolean(body.forceRefresh)),
@@ -106,7 +114,10 @@ export async function POST(req: NextRequest) {
     const calcFilters = serverHasFullAccess ? effectiveFilters : { ...effectiveFilters, minMargin: 0 };
     const cacheKey = `${serverHasFullAccess ? 'full' : 'free'}:${JSON.stringify(calcFilters)}`;
     const enforced = memoizeInSnapshot(snapshot, cacheKey, () =>
-      enforcePlanAccess(calculateFlips(snapshot.activeItems, snapshot.prices, calcFilters), serverHasFullAccess)
+      enforcePlanAccess(
+        calculateFlips(snapshot.activeItems, snapshot.prices, calcFilters, Date.now(), snapshot.outlierIndex),
+        serverHasFullAccess
+      )
     );
 
     return NextResponse.json(

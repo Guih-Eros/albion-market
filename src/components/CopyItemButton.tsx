@@ -92,6 +92,7 @@ function AlbionItemIcon({ itemId, quality, tier, enchantment, name }: {
       width={44}
       height={44}
       loading="lazy"
+      decoding="async"
       onError={() => setFailed(true)}
       className="h-11 w-11 shrink-0 rounded-md border border-[#1F2937] bg-[#0B0F19] object-contain p-0.5"
     />

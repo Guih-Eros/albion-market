@@ -53,6 +53,7 @@ export function MarketScreenCaptureModal({
 }: MarketScreenCaptureModalProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const workerRef = useRef<{ lang: string; instance: Awaited<ReturnType<typeof import('tesseract.js')['createWorker']>> } | null>(null);
   const busyRef = useRef(false);
   const handledSignalRef = useRef<number>(0);
 
@@ -72,6 +73,13 @@ export function MarketScreenCaptureModal({
   const [statusMsg, setStatusMsg] = useState<string>('Copie um item à esquerda e cole no mercado do Albion.');
   const [sending, setSending] = useState(false);
 
+  const terminateWorker = useCallback(() => {
+    if (workerRef.current) {
+      void workerRef.current.instance.terminate();
+      workerRef.current = null;
+    }
+  }, []);
+
   const stopSharing = useCallback(() => {
     setAutoScan(false);
     if (streamRef.current) {
@@ -85,7 +93,7 @@ export function MarketScreenCaptureModal({
     onTrackingChange?.(false);
   }, [onTrackingChange]);
 
-  useEffect(() => () => stopSharing(), [stopSharing]);
+  useEffect(() => () => { stopSharing(); terminateWorker(); }, [stopSharing, terminateWorker]);
 
   const startSharing = useCallback(async () => {
     if (!navigator.mediaDevices?.getDisplayMedia) {
@@ -160,8 +168,12 @@ export function MarketScreenCaptureModal({
     try {
       const dataUrl = captureCroppedCanvasDataUrl(videoRef.current, crop);
       if (!dataUrl) return;
-      const Tesseract = await import('tesseract.js');
-      const result = await Tesseract.recognize(dataUrl, lang);
+      if (!workerRef.current || workerRef.current.lang !== lang) {
+        terminateWorker();
+        const { createWorker } = await import('tesseract.js');
+        workerRef.current = { lang, instance: await createWorker(lang) };
+      }
+      const result = await workerRef.current.instance.recognize(dataUrl);
       const rawText = result.data.text ?? '';
       setLastRawSnippet(rawText.slice(0, 320));
 
@@ -181,7 +193,7 @@ export function MarketScreenCaptureModal({
       busyRef.current = false;
       setIsScanning(false);
     }
-  }, [isSharing, activeTarget, crop, lang, autoSend, handleSend]);
+  }, [isSharing, activeTarget, crop, lang, autoSend, handleSend, terminateWorker]);
 
   useEffect(() => {
     if (!autoScan || !isSharing || !activeTarget) return;

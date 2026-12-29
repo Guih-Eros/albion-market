@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { buildOutlierReferenceIndex, type OutlierReferenceIndex } from '@/lib/outlierFilter';
 import { ALL_SELL_CITIES, type CatalogItem, type MarketPrice, type PublicDatabase } from '@/types/market';
 
 /** Snapshot do catálogo ativo + preços, mantido em memória no servidor. */
@@ -9,6 +10,8 @@ export interface ServerMarketCache {
   totalCatalogCount: number;
   activeItems: CatalogItem[];
   prices: MarketPrice[];
+  /** Índice anti-anomalia pré-calculado uma vez por snapshot para acelerar filtros. */
+  outlierIndex: OutlierReferenceIndex;
   /** Resultados já calculados por chave de filtros (o padrão fica pré-calculado). */
   results: Map<string, unknown>;
 }
@@ -67,6 +70,7 @@ async function buildSnapshot(client: SupabaseClient<PublicDatabase>): Promise<Se
     totalCatalogCount: countRes.count ?? activeItems.length,
     activeItems,
     prices,
+    outlierIndex: buildOutlierReferenceIndex(prices),
     results: new Map(),
   };
 }

@@ -1,5 +1,9 @@
 import { getQuoteAlertLevel, parseUtcTimestamp } from '@/lib/formatters';
-import { buildOutlierReferenceIndex, isReliableOpportunity } from '@/lib/outlierFilter';
+import {
+  buildOutlierReferenceIndex,
+  isReliableOpportunity,
+  type OutlierReferenceIndex,
+} from '@/lib/outlierFilter';
 import {
   BEST_CITY_ORIGIN,
   REAL_CITIES,
@@ -68,7 +72,8 @@ export function calculateFlips(
   catalogItems: CatalogItem[],
   marketPrices: MarketPrice[],
   filters: FlipFilterState,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  precomputedOutlierIndex?: OutlierReferenceIndex
 ): FlipOpportunity[] {
   if ((filters.buyCity as string) === 'Black Market') return [];
   const isBestCityMode = filters.buyCity === BEST_CITY_ORIGIN;
@@ -92,7 +97,7 @@ export function calculateFlips(
 
   if (eligibleItems.size === 0) return [];
 
-  const outlierIndex = buildOutlierReferenceIndex(marketPrices, eligibleIds);
+  const outlierIndex = precomputedOutlierIndex ?? buildOutlierReferenceIndex(marketPrices, eligibleIds);
   const buyCandidatesMap = new Map<string, MarketPrice[]>();
   const sellMap = new Map<string, MarketPrice>();
 
