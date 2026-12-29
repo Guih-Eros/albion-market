@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>SilverMaker Desktop — Americas</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0B0F19;
+      color: #F8FAFC;
+      font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+    .bar {
+      height: 44px;
+      background: #111827;
+      border-bottom: 1px solid #1F2937;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      gap: 12px;
+      font-size: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; letter-spacing: -0.01em; }
+    .brand span { color: #F59E0B; }
+    .tag {
+      font-family: ui-monospace, monospace;
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      background: rgba(245, 158, 11, 0.12);
+      color: #F59E0B;
+    }
+    .controls { display: flex; align-items: center; gap: 8px; }
+    button {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid #1F2937;
+      background: #0B0F19;
+      color: #94A3B8;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    button:hover { background: #1E293B; color: #F8FAFC; }
+    button.on {
+      border-color: rgba(16, 185, 129, 0.55);
+      background: rgba(16, 185, 129, 0.14);
+      color: #10B981;
+    }
+    button.amber {
+      border-color: rgba(245, 158, 11, 0.55);
+      background: rgba(245, 158, 11, 0.14);
+      color: #F59E0B;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 999px; background: #94A3B8; }
+    .on .dot { background: #10B981; }
+    .meta { font-family: ui-monospace, monospace; font-size: 11px; color: #94A3B8; font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <div class="brand">
+      SILVER<span>MAKER</span>
+      <span class="tag">DESKTOP • AMERICAS</span>
+      <span id="bridgeInfo" class="meta">Bridge 127.0.0.1:47821 • 0 enviados</span>
+    </div>
+    <div class="controls">
+      <button id="btnBridge" class="on" title="Coletor privado local na porta 47821 (somente dados de mercado Americas)">
+        <span class="dot"></span>
+        <span id="lblBridge">Coletor Privado: ON</span>
+      </button>
+      <button id="btnTop" title="Manter SilverMaker sempre acima da janela do Albion">
+        📌 Sempre no Topo
+      </button>
+      <button id="btnReload" title="Recarregar página">↻</button>
+    </div>
+  </div>
+  <script>
+    const btnTop = document.getElementById('btnTop');
+    const btnBridge = document.getElementById('btnBridge');
+    const lblBridge = document.getElementById('lblBridge');
+    const bridgeInfo = document.getElementById('bridgeInfo');
+
+    function render(st) {
+      btnTop.classList.toggle('amber', Boolean(st.alwaysOnTop));
+      btnTop.textContent = st.alwaysOnTop ? '📌 Sempre no Topo: ON' : '📌 Sempre no Topo';
+      const b = st.bridge || {};
+      btnBridge.classList.toggle('on', Boolean(b.running));
+      lblBridge.textContent = b.running ? 'Coletor Privado: ON' : 'Coletor Privado: OFF';
+      bridgeInfo.textContent = b.lastError
+        ? `Aviso: ${b.lastError}`
+        : `Bridge 127.0.0.1:${b.port || 47821} • ${b.totalSent || 0} enviados`;
+    }
+
+    btnTop.addEventListener('click', () => window.silvermakerDesktop.toggleAlwaysOnTop());
+    btnBridge.addEventListener('click', () => window.silvermakerDesktop.toggleBridge());
+    document.getElementById('btnReload').addEventListener('click', () => window.silvermakerDesktop.reloadSite());
+    window.silvermakerDesktop.onStatusChange(render);
+    window.silvermakerDesktop.getStatus().then(render);
+  </script>
+</body>
+</html>

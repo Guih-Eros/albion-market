@@ -1,0 +1,35 @@
+{
+  "name": "silvermaker-desktop",
+  "version": "1.0.0",
+  "description": "SilverMaker Desktop — App Windows com Overlay Sempre no Topo e Coletor Privado de Mercado (Albion Online Americas)",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "br.com.silvermaker.desktop",
+    "productName": "SilverMaker",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "SilverMaker-Windows.exe"
+    }
+  }
+}
