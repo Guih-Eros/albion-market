@@ -6,7 +6,7 @@ import (
 )
 
 const (
-	AppVersion            = "1.1.1"
+	AppVersion            = "1.1.2"
 	DefaultAPI            = "https://silvermaker.com.br"
 	CollectorClientHeader = "X-SilverMaker-Collector"
 	CollectorClientID     = "silvermaker-collector-cmd"

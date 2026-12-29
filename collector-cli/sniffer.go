@@ -78,9 +78,9 @@ func (e *PacketEngine) Start() error {
 		return err
 	}
 
-	// -i aponta 100% para nossa ponte local (nada vai para servidor publico)
-	// -p noop desativa qualquer envio de dados privados
-	cmd := exec.Command(binPath, "-minimize", "-i", BridgeURL, "-p", "noop")
+	// -i aponta 100% para nossa ponte local (nada vai para servidor publico).
+	// Deixar -p vazio desativa qualquer envio privado sem acionar bug de slice em "-p noop".
+	cmd := exec.Command(binPath, "-minimize", "-i", BridgeURL)
 
 	stdout, _ := cmd.StdoutPipe()
 	stderr, _ := cmd.StderrPipe()
