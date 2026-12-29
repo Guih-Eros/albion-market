@@ -213,10 +213,39 @@ export async function sendCapturedPricesToApi(
   const res = await fetch('/api/ingest/prices', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ server: 'americas', items: payloadItems }),
+    body: JSON.stringify({ server: 'americas', source: 'screen_ocr', items: payloadItems }),
   });
 
   const json = (await res.json().catch(() => ({}))) as { updatedCount?: number; error?: string };
   if (!res.ok) return { ok: false, updatedCount: 0, error: json.error ?? `Erro HTTP ${res.status}` };
   return { ok: true, updatedCount: json.updatedCount ?? verified.length, error: null };
+}
+
+export interface AppTrackedMarketItem {
+  item_id: string;
+  city: SellCity;
+  quality: number;
+  sell_price_min: number;
+  buy_price_max: number;
+  fetchedAtIso: string;
+}
+
+/** Busca os últimos itens rastreados e enviados pelo Aplicativo Desktop (`GET /api/ingest/prices`). */
+export async function fetchRecentAppTrackedItems(): Promise<AppTrackedMarketItem[]> {
+  const client = getRuntimeSupabaseClient() ?? (isSupabaseConfigured() ? supabase : null);
+  const { data } = client ? await client.auth.getSession() : { data: { session: null } };
+  const token = data.session?.access_token;
+  if (!token) return [];
+
+  try {
+    const res = await fetch('/api/ingest/prices', {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    });
+    if (!res.ok) return [];
+    const json = (await res.json()) as { items?: AppTrackedMarketItem[] };
+    return Array.isArray(json.items) ? json.items : [];
+  } catch {
+    return [];
+  }
 }

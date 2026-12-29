@@ -134,7 +134,7 @@ function createMarketBridge({ getApiBaseUrl, getAccessToken, onStatusChange }) {
       const res = await fetch(`${apiBase}/api/ingest/prices`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ server: 'americas', items: rows }),
+        body: JSON.stringify({ server: 'americas', source: 'desktop_app', items: rows }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {

@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppTrackedList } from '@/components/AppTrackedList';
 import { CaptureOffersList } from '@/components/CaptureOffersList';
 import { sanitizeAlbionItemName } from '@/components/CopyItemButton';
 import {
@@ -10,9 +11,11 @@ import {
 } from '@/lib/canvasFrameCapture';
 import { formatSilver } from '@/lib/formatters';
 import {
+  fetchRecentAppTrackedItems,
   MIN_MATCH_CONFIDENCE,
   sendCapturedPricesToApi,
   verifyTargetItemInOcr,
+  type AppTrackedMarketItem,
   type CaptureMarketMode,
   type DetectedMarketItem,
 } from '@/lib/screenOcrParser';
@@ -27,6 +30,7 @@ export interface MarketScreenCaptureModalProps {
   isOpen: boolean;
   startSignal: number;
   opportunities: readonly FlipOpportunity[];
+  appTrackedItems?: readonly AppTrackedMarketItem[];
   defaultCity?: SellCity;
   onClose: () => void;
   onTrackingChange?: (active: boolean) => void;
@@ -46,6 +50,7 @@ export function MarketScreenCaptureModal({
   isOpen,
   startSignal,
   opportunities,
+  appTrackedItems = [],
   defaultCity = 'Black Market',
   onClose,
   onTrackingChange,
@@ -69,9 +74,43 @@ export function MarketScreenCaptureModal({
   const [crop, setCrop] = useState<CropBoxPercent>(DEFAULT_MARKET_CROP);
   const [activeTarget, setActiveTarget] = useState<FlipOpportunity | null>(null);
   const [detected, setDetected] = useState<DetectedMarketItem[]>([]);
+  const [rightTab, setRightTab] = useState<'ocr' | 'app'>('ocr');
+  const [serverAppItems, setServerAppItems] = useState<AppTrackedMarketItem[]>([]);
+  const [loadingAppItems, setLoadingAppItems] = useState(false);
   const [lastRawSnippet, setLastRawSnippet] = useState<string>('');
   const [statusMsg, setStatusMsg] = useState<string>('Copie um item à esquerda e cole no mercado do Albion.');
   const [sending, setSending] = useState(false);
+
+  const refreshAppItems = useCallback(async () => {
+    setLoadingAppItems(true);
+    try {
+      setServerAppItems(await fetchRecentAppTrackedItems());
+    } finally {
+      setLoadingAppItems(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    fetchRecentAppTrackedItems()
+      .then((items) => { if (active) setServerAppItems(items); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [isOpen]);
+
+  const mergedAppItems = useMemo(() => {
+    const seen = new Set<string>();
+    const combined: AppTrackedMarketItem[] = [];
+    for (const it of [...appTrackedItems, ...serverAppItems]) {
+      const k = `${it.item_id}|${it.city}|${it.quality}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      combined.push(it);
+      if (combined.length >= 60) break;
+    }
+    return combined;
+  }, [appTrackedItems, serverAppItems]);
 
   const terminateWorker = useCallback(() => {
     if (workerRef.current) {
@@ -324,62 +363,91 @@ export function MarketScreenCaptureModal({
             </label>
           </div>
 
-          {/* Coluna 3: Itens Detectados (Confirmados vs Falha na detecção) */}
+          {/* Coluna 3: Itens Detectados (OCR vs App Desktop) */}
           <div className="col-span-4 flex min-h-0 flex-col rounded-lg border border-[#1F2937] bg-[#0B0F19] p-3.5">
-            <div className="flex items-center justify-between border-b border-[#1F2937] pb-2.5">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#F59E0B]">Itens Detectados ({detected.length})</span>
-              <div className="flex items-center gap-1.5">
-                {pendingVerified.length > 0 && (
-                  <button type="button" disabled={sending} onClick={() => void handleSend(pendingVerified)} className="rounded bg-[#10B981] px-2.5 py-1 text-[11px] font-bold text-[#0B0F19] disabled:opacity-40">
-                    {sending ? '...' : `Enviar (${pendingVerified.length})`}
-                  </button>
-                )}
-                {detected.length > 0 && (
-                  <button type="button" onClick={() => setDetected([])} className="rounded border border-[#1F2937] px-2 py-1 text-[11px] text-[#94A3B8] hover:text-[#F8FAFC]">Limpar</button>
-                )}
+            <div className="flex items-center justify-between gap-2 border-b border-[#1F2937] pb-2.5">
+              <div className="grid grid-cols-2 rounded-md border border-[#1F2937] bg-[#111827] p-0.5 text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setRightTab('ocr')}
+                  className={`rounded px-2.5 py-1 transition-colors ${rightTab === 'ocr' ? 'bg-[#1E293B] text-[#F59E0B]' : 'text-[#94A3B8] hover:text-[#F8FAFC]'}`}
+                >
+                  OCR ({detected.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRightTab('app')}
+                  className={`rounded px-2.5 py-1 transition-colors ${rightTab === 'app' ? 'bg-[#1E293B] text-[#10B981]' : 'text-[#94A3B8] hover:text-[#F8FAFC]'}`}
+                >
+                  App ({mergedAppItems.length})
+                </button>
               </div>
-            </div>
 
-            <p className="mt-2 rounded border border-[#1F2937] bg-[#111827] px-2.5 py-2 text-[11px] text-[#94A3B8]">{statusMsg}</p>
-
-            <div className="mt-2.5 flex-1 space-y-2 overflow-y-auto pr-1">
-              {detected.length === 0 ? (
-                <div className="py-10 text-center text-xs text-[#94A3B8]">Nenhuma verificação feita ainda.</div>
-              ) : (
-                detected.map((item) => {
-                  const isOk = item.status === 'verified';
-                  return (
-                    <div key={item.id} className={`rounded-md border p-2.5 text-xs ${isOk ? 'border-[#10B981]/40 bg-[#10B981]/5' : 'border-[#EF4444]/45 bg-[#EF4444]/8'}`}>
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="truncate font-semibold text-[#F8FAFC]">{item.name_pt}</div>
-                          <div className="mt-0.5 text-[10px] text-[#94A3B8]">
-                            T{item.tier}.{item.enchantment} • {QUALITY_LABELS[item.quality]} • {city}
-                          </div>
-                        </div>
-                        <span className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${isOk ? 'bg-[#10B981]/20 text-[#10B981]' : 'bg-[#EF4444]/20 text-[#EF4444]'}`}>
-                          {isOk ? `${item.confidence}%` : `Falha • ${item.confidence}%`}
-                        </span>
-                      </div>
-                      <div className="mt-1.5 flex items-center justify-between gap-2">
-                        <span className={`text-[11px] ${isOk ? 'text-[#10B981]' : 'text-[#EF4444]'}`}>
-                          {isOk ? (item.sent ? '✓ Atualizado no banco' : 'Confirmado (pronto p/ envio)') : item.reason}
-                        </span>
-                        {item.price !== null && (
-                          <span className="font-mono text-xs font-bold text-[#F8FAFC] tabular-nums">{formatSilver(item.price)}</span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
+              {rightTab === 'ocr' && (
+                <div className="flex items-center gap-1.5">
+                  {pendingVerified.length > 0 && (
+                    <button type="button" disabled={sending} onClick={() => void handleSend(pendingVerified)} className="rounded bg-[#10B981] px-2.5 py-1 text-[11px] font-bold text-[#0B0F19] disabled:opacity-40">
+                      {sending ? '...' : `Enviar (${pendingVerified.length})`}
+                    </button>
+                  )}
+                  {detected.length > 0 && (
+                    <button type="button" onClick={() => setDetected([])} className="rounded border border-[#1F2937] px-2 py-1 text-[11px] text-[#94A3B8] hover:text-[#F8FAFC]">Limpar</button>
+                  )}
+                </div>
               )}
             </div>
 
-            {lastRawSnippet && (
-              <details className="mt-2 border-t border-[#1F2937] pt-2 text-[11px] text-[#94A3B8]">
-                <summary className="cursor-pointer font-semibold hover:text-[#F8FAFC]">Ver texto bruto do OCR</summary>
-                <pre className="mt-1 max-h-20 overflow-auto whitespace-pre-wrap rounded bg-[#111827] p-2 font-mono text-[10px]">{lastRawSnippet}</pre>
-              </details>
+            {rightTab === 'app' ? (
+              <AppTrackedList
+                items={mergedAppItems}
+                opportunities={opportunities}
+                isLoading={loadingAppItems}
+                onRefresh={() => void refreshAppItems()}
+              />
+            ) : (
+              <>
+                <p className="mt-2 rounded border border-[#1F2937] bg-[#111827] px-2.5 py-2 text-[11px] text-[#94A3B8]">{statusMsg}</p>
+
+                <div className="mt-2.5 flex-1 space-y-2 overflow-y-auto pr-1">
+                  {detected.length === 0 ? (
+                    <div className="py-10 text-center text-xs text-[#94A3B8]">Nenhuma verificação feita ainda.</div>
+                  ) : (
+                    detected.map((item) => {
+                      const isOk = item.status === 'verified';
+                      return (
+                        <div key={item.id} className={`rounded-md border p-2.5 text-xs ${isOk ? 'border-[#10B981]/40 bg-[#10B981]/5' : 'border-[#EF4444]/45 bg-[#EF4444]/8'}`}>
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="truncate font-semibold text-[#F8FAFC]">{item.name_pt}</div>
+                              <div className="mt-0.5 text-[10px] text-[#94A3B8]">
+                                T{item.tier}.{item.enchantment} • {QUALITY_LABELS[item.quality]} • {city}
+                              </div>
+                            </div>
+                            <span className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${isOk ? 'bg-[#10B981]/20 text-[#10B981]' : 'bg-[#EF4444]/20 text-[#EF4444]'}`}>
+                              {isOk ? `${item.confidence}%` : `Falha • ${item.confidence}%`}
+                            </span>
+                          </div>
+                          <div className="mt-1.5 flex items-center justify-between gap-2">
+                            <span className={`text-[11px] ${isOk ? 'text-[#10B981]' : 'text-[#EF4444]'}`}>
+                              {isOk ? (item.sent ? '✓ Atualizado no banco' : 'Confirmado (pronto p/ envio)') : item.reason}
+                            </span>
+                            {item.price !== null && (
+                              <span className="font-mono text-xs font-bold text-[#F8FAFC] tabular-nums">{formatSilver(item.price)}</span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {lastRawSnippet && (
+                  <details className="mt-2 border-t border-[#1F2937] pt-2 text-[11px] text-[#94A3B8]">
+                    <summary className="cursor-pointer font-semibold hover:text-[#F8FAFC]">Ver texto bruto do OCR</summary>
+                    <pre className="mt-1 max-h-20 overflow-auto whitespace-pre-wrap rounded bg-[#111827] p-2 font-mono text-[10px]">{lastRawSnippet}</pre>
+                  </details>
+                )}
+              </>
             )}
           </div>
         </div>

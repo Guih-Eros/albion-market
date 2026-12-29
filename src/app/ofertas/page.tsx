@@ -8,11 +8,12 @@ import { FlipTable } from '@/components/FlipTable';
 import { OverlayLauncher } from '@/components/OverlayLauncher';
 import { HEADER_TOOLS_ID, SM_EVENTS, emitOpenAuth, emitOpenPricing } from '@/components/SiteHeader';
 import { useAuthAndMaintenance } from '@/hooks/useAuthAndMaintenance';
-import { useRealtimeMarket } from '@/hooks/useRealtimeMarket';
+import { useRealtimeMarket, type RealtimePricesPayload } from '@/hooks/useRealtimeMarket';
 import { DEFAULT_FLIP_FILTERS } from '@/lib/flipCalculator';
 import { formatMarginPercent, formatRelativeTime, formatSilver } from '@/lib/formatters';
 import { fetchSecureOpportunities, type SecureOpportunitiesPayload } from '@/lib/marketApi';
 import { enforcePlanAccess, resolveEffectiveFilters } from '@/lib/planAccess';
+import type { AppTrackedMarketItem } from '@/lib/screenOcrParser';
 import { isOwner } from '@/types/auth';
 import { formatBuyCityLabel, type FlipFilterState } from '@/types/market';
 
@@ -36,6 +37,7 @@ export default function OfertasPage() {
   const [hasMountedCapture, setHasMountedCapture] = useState<boolean>(false);
   const [isTrackingActive, setIsTrackingActive] = useState<boolean>(false);
   const [captureStartSignal, setCaptureStartSignal] = useState<number>(0);
+  const [appTrackedItems, setAppTrackedItems] = useState<AppTrackedMarketItem[]>([]);
 
   const hasFetchedOnce = useRef(false);
   const effectiveFilters = useMemo(() => resolveEffectiveFilters(filters, hasFullAccessUser), [filters, hasFullAccessUser]);
@@ -46,7 +48,22 @@ export default function OfertasPage() {
     finally { setIsLoading(false); }
   }, [effectiveFilters]);
 
-  const handleRealtimeUpdate = useCallback(() => {
+  const handleRealtimeUpdate = useCallback((payload: RealtimePricesPayload) => {
+    if (payload.source === 'desktop_app' && Array.isArray(payload.items) && payload.items.length > 0) {
+      setAppTrackedItems((prev) => {
+        const merged = [...payload.items!, ...prev];
+        const seen = new Set<string>();
+        const deduped: AppTrackedMarketItem[] = [];
+        for (const it of merged) {
+          const k = `${it.item_id}|${it.city}|${it.quality}`;
+          if (seen.has(k)) continue;
+          seen.add(k);
+          deduped.push(it);
+          if (deduped.length >= 60) break;
+        }
+        return deduped;
+      });
+    }
     void fetchSecureOpportunities(effectiveFilters, { forceRefresh: false })
       .then((next) => setServerPayload(next))
       .catch(() => undefined);
@@ -183,6 +200,7 @@ export default function OfertasPage() {
           isOpen={isCaptureOpen}
           startSignal={captureStartSignal}
           opportunities={visibleOpportunities}
+          appTrackedItems={appTrackedItems}
           defaultCity={effectiveFilters.sellCity}
           onClose={() => setIsCaptureOpen(false)}
           onTrackingChange={setIsTrackingActive}

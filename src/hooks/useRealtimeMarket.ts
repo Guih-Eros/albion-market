@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import type { AppTrackedMarketItem } from '@/lib/screenOcrParser';
 import { getRuntimeSupabaseClient, isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { REALTIME_MARKET_CHANNEL, REALTIME_PRICES_EVENT } from '@/types/market';
 
@@ -8,6 +9,8 @@ export interface RealtimePricesPayload {
   updatedCount?: number;
   cities?: string[];
   fetchedAtIso?: string;
+  source?: 'desktop_app' | 'screen_ocr';
+  items?: AppTrackedMarketItem[];
 }
 
 export interface UseRealtimeMarketOptions {

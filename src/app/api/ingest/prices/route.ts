@@ -10,7 +10,44 @@ import {
 
 const VALID_CITIES = new Set<string>(ALL_SELL_CITIES);
 const MAX_BATCH_SIZE = 500;
+const MAX_RECENT_ITEMS = 60;
 const ITEM_ID_REGEX = /^[A-Z0-9_@]{3,80}$/;
+
+type IngestSource = 'desktop_app' | 'screen_ocr';
+
+interface RecentAppIngestItem {
+  item_id: string;
+  city: SellCity;
+  quality: number;
+  sell_price_min: number;
+  buy_price_max: number;
+  fetchedAtIso: string;
+  source: IngestSource;
+}
+
+const recentAppIngests: RecentAppIngestItem[] = [];
+
+function recordRecentAppItems(rows: SanitizedPriceRow[], source: IngestSource, fetchedAtIso: string) {
+  if (source !== 'desktop_app') return;
+  for (const r of rows) {
+    const idx = recentAppIngests.findIndex(
+      (x) => x.item_id === r.item_id && x.city === r.city && x.quality === r.quality
+    );
+    if (idx !== -1) recentAppIngests.splice(idx, 1);
+    recentAppIngests.unshift({
+      item_id: r.item_id,
+      city: r.city,
+      quality: r.quality,
+      sell_price_min: r.sell_price_min,
+      buy_price_max: r.buy_price_max,
+      fetchedAtIso,
+      source,
+    });
+  }
+  if (recentAppIngests.length > MAX_RECENT_ITEMS) {
+    recentAppIngests.length = MAX_RECENT_ITEMS;
+  }
+}
 
 interface RawIngestItem {
   item_id?: unknown;
@@ -80,7 +117,8 @@ function sanitizePriceRows(rawItems: unknown[], nowIso: string): SanitizedPriceR
 async function broadcastMarketUpdate(
   supabaseUrl: string,
   serviceKey: string,
-  updatedCount: number,
+  rows: SanitizedPriceRow[],
+  source: IngestSource,
   cities: string[],
   fetchedAtIso: string
 ): Promise<void> {
@@ -97,7 +135,21 @@ async function broadcastMarketUpdate(
           {
             topic: REALTIME_MARKET_CHANNEL,
             event: REALTIME_PRICES_EVENT,
-            payload: { updatedCount, cities, fetchedAtIso },
+            payload: {
+              updatedCount: rows.length,
+              cities,
+              fetchedAtIso,
+              source,
+              items: rows.slice(0, 40).map((r) => ({
+                item_id: r.item_id,
+                city: r.city,
+                quality: r.quality,
+                sell_price_min: r.sell_price_min,
+                buy_price_max: r.buy_price_max,
+                fetchedAtIso,
+                source,
+              })),
+            },
           },
         ],
       }),
@@ -105,6 +157,33 @@ async function broadcastMarketUpdate(
   } catch {
     /* Broadcast é best-effort; não falha a gravação dos preços */
   }
+}
+
+/** `GET /api/ingest/prices` — retorna os últimos itens rastreados pelo App Desktop para o painel Rastreio. */
+export async function GET(req: NextRequest) {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  if (!supabaseUrl || !supabaseAnonKey) {
+    return NextResponse.json({ items: [] }, { headers: { 'Cache-Control': 'private, no-store' } });
+  }
+
+  const token = extractBearerToken(req);
+  if (!token) {
+    return NextResponse.json({ error: 'Token de autenticação ausente.' }, { status: 401 });
+  }
+
+  const authClient = createClient(supabaseUrl, supabaseAnonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: authData, error: authErr } = await authClient.auth.getUser(token);
+  if (authErr || !authData.user) {
+    return NextResponse.json({ error: 'Sessão inválida ou expirada.' }, { status: 401 });
+  }
+
+  return NextResponse.json(
+    { items: recentAppIngests },
+    { headers: { 'Cache-Control': 'private, no-store' } }
+  );
 }
 
 /**
@@ -137,9 +216,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Sessão inválida ou expirada.' }, { status: 401 });
   }
 
-  let body: { server?: unknown; items?: unknown };
+  let body: { server?: unknown; items?: unknown; source?: unknown };
   try {
-    body = (await req.json()) as { server?: unknown; items?: unknown };
+    body = (await req.json()) as { server?: unknown; items?: unknown; source?: unknown };
   } catch {
     return NextResponse.json({ error: 'Corpo JSON inválido.' }, { status: 400 });
   }
@@ -152,6 +231,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Informe um array "items" não vazio.' }, { status: 400 });
   }
 
+  const source: IngestSource = body.source === 'screen_ocr' ? 'screen_ocr' : 'desktop_app';
   const nowIso = new Date().toISOString();
   const rows = sanitizePriceRows(body.items, nowIso);
   if (rows.length === 0) {
@@ -177,11 +257,12 @@ export async function POST(req: NextRequest) {
   }
 
   invalidateServerMarketSnapshot();
+  recordRecentAppItems(rows, source, nowIso);
   const cities = Array.from(new Set(rows.map((r) => r.city)));
-  await broadcastMarketUpdate(supabaseUrl, serviceKey, rows.length, cities, nowIso);
+  await broadcastMarketUpdate(supabaseUrl, serviceKey, rows, source, cities, nowIso);
 
   return NextResponse.json(
-    { updatedCount: rows.length, cities, fetchedAtIso: nowIso },
+    { updatedCount: rows.length, cities, source, fetchedAtIso: nowIso },
     { headers: { 'Cache-Control': 'private, no-store' } }
   );
 }
