@@ -178,6 +178,7 @@ export default function OfertasPage() {
         <MarketScreenCaptureModal
           isOpen={isCaptureOpen}
           startSignal={captureStartSignal}
+          opportunities={visibleOpportunities}
           defaultCity={effectiveFilters.sellCity}
           onClose={() => setIsCaptureOpen(false)}
           onTrackingChange={setIsTrackingActive}
